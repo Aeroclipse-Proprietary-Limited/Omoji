@@ -63,6 +63,12 @@ Changes in the current codebase compared with v1.2.5.
 - Added repository contribution guidance and a community Code of Conduct.
 - Updated application icons and Omoji branding assets.
 
+### Upcoming features
+
+- Shared chat sessions across AI models/providers, preserving conversation
+  history and context when users switch models. This is planned as a separate
+  subproject and is not implemented yet.
+
 ### Removed
 
 - Added local backup export/import for settings, clipboard history, alarms,

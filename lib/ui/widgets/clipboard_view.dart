@@ -1,4 +1,4 @@
-// lib/widgets/clipboard_view.dart
+// lib/ui/widgets/clipboard_view.dart
 
 import 'package:flutter/material.dart';
 import 'package:omoji/models/clipboard_item.dart';
@@ -194,9 +194,8 @@ class ClipboardView extends StatelessWidget {
           ),
           trailing: Switch(
             value: privateMode,
-            activeTrackColor: Theme.of(
-              context,
-            ).colorScheme.primary.withValues(alpha: 0.5),
+            activeTrackColor: Theme.of(context).colorScheme.primary
+                .withValues(alpha: 0.5),
             activeThumbColor: Theme.of(context).colorScheme.primary,
             onChanged: onTogglePrivateMode,
           ),

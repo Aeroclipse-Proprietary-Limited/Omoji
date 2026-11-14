@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:omoji/models/alarm_item.dart';
 import 'package:omoji/models/todo_item.dart';
-import 'package:omoji/services/app_settings.dart';
+import 'package:omoji/configurations/app_settings.dart';
 import 'package:omoji/services/audio_ducking_service.dart';
 import 'package:omoji/services/logger_service.dart';
 import 'package:omoji/services/timer_service.dart';

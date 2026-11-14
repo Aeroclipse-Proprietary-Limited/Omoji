@@ -1,4 +1,4 @@
-// lib/services/app_settings.dart
+// lib/configurations/app_settings.dart
 
 import 'dart:convert';
 import 'dart:io';
@@ -72,6 +72,8 @@ class AppSettings {
     String? superAgentModelType,
     String? superAgentCloudProvider,
     String? superAgentApiKey,
+    String? superAgentApiKeyProvider,
+    Map<String, String>? superAgentApiKeys,
     String? superAgentRequestyModel,
     String? superAgentModelOnCooldown,
     int? superAgentModelCooldownUntilMs,
@@ -209,6 +211,12 @@ class AppSettings {
       }
       if (superAgentApiKey != null) {
         current['superAgentApiKey'] = superAgentApiKey;
+      }
+      if (superAgentApiKeyProvider != null) {
+        current['superAgentApiKeyProvider'] = superAgentApiKeyProvider;
+      }
+      if (superAgentApiKeys != null) {
+        current['superAgentApiKeys'] = superAgentApiKeys;
       }
       if (superAgentRequestyModel != null) {
         current['superAgentRequestyModel'] = superAgentRequestyModel;

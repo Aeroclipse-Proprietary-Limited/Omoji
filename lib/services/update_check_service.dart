@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:omoji/build_config.dart';
+import 'package:omoji/configurations/build_config.dart';
 import 'package:omoji/services/logger_service.dart';
 import 'package:omoji/services/private_file_permissions.dart';
 

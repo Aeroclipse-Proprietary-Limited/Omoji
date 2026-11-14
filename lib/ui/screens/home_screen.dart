@@ -1,4 +1,4 @@
-// lib/screens/home_screen.dart
+// lib/ui/screens/home_screen.dart
 
 import 'dart:async';
 import 'dart:io';
@@ -7,7 +7,7 @@ import 'dart:ui';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:omoji/build_config.dart';
+import 'package:omoji/configurations/build_config.dart';
 import 'package:omoji/data/emoji_map.dart';
 import 'package:omoji/main.dart';
 import 'package:omoji/models/alarm_item.dart';
@@ -15,19 +15,20 @@ import 'package:omoji/models/chat_message.dart';
 import 'package:omoji/models/clipboard_item.dart';
 import 'package:omoji/models/todo_item.dart';
 import 'package:omoji/services/alarm_service.dart';
-import 'package:omoji/services/app_settings.dart';
+import 'package:omoji/configurations/app_settings.dart';
 import 'package:omoji/services/emoji_prediction_service.dart';
 import 'package:omoji/services/hotkey_service.dart';
 import 'package:omoji/services/logger_service.dart';
 import 'package:omoji/services/paste_service.dart';
 import 'package:omoji/services/timer_service.dart';
-import 'package:omoji/widgets/clipboard_chat_view.dart';
-import 'package:omoji/widgets/clipboard_view.dart';
-import 'package:omoji/widgets/clock_view.dart';
-import 'package:omoji/widgets/emoji_view.dart';
-import 'package:omoji/widgets/full_version_prompt.dart';
-import 'package:omoji/widgets/tab_switcher.dart';
-import 'package:omoji/widgets/top_bar.dart';
+import 'package:omoji/ui/screens/settings_screen.dart';
+import 'package:omoji/ui/widgets/clipboard_chat_view.dart';
+import 'package:omoji/ui/widgets/clipboard_view.dart';
+import 'package:omoji/ui/widgets/clock_view.dart';
+import 'package:omoji/ui/widgets/emoji_view.dart';
+import 'package:omoji/ui/widgets/full_version_prompt.dart';
+import 'package:omoji/ui/widgets/tab_switcher.dart';
+import 'package:omoji/ui/widgets/top_bar.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -60,6 +61,8 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
   bool _isActivating = AppSettings.animationsEnabledNotifier.value ?? true;
   bool _wasHidden = false;
   bool _isSummoned = false;
+  Timer? _activationTimer;
+  Timer? _summonTimer;
 
   int get _animationDurationMs {
     return _animationsEnabled ? 3000 : 0;
@@ -158,7 +161,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
       });
     });
 
-    _loadClipboardSettings();
+    _loadClipboardSettings(showActivation: true);
     _startClipboardMonitoring();
     omojiSummonedNotifier.addListener(_handleSummoned);
     trayPrivateModeRequestNotifier.addListener(_handleTrayPrivateModeRequest);
@@ -185,6 +188,10 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
     setState(() {
       _animationsEnabled = enabled;
       if (!enabled) {
+        _activationTimer?.cancel();
+        _activationTimer = null;
+        _summonTimer?.cancel();
+        _summonTimer = null;
         _isActivating = false;
         _isSummoned = false;
       }
@@ -196,7 +203,9 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
     setState(() {
       _isSummoned = true;
     });
-    Future.delayed(Duration(milliseconds: _animationDurationMs), () {
+    _summonTimer?.cancel();
+    _summonTimer = Timer(Duration(milliseconds: _animationDurationMs), () {
+      _summonTimer = null;
       if (mounted) {
         setState(() {
           _isSummoned = false;
@@ -539,6 +548,8 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
     _keyboardFocusNode.dispose();
     _clipboardTimer?.cancel();
     _editController.dispose();
+    _activationTimer?.cancel();
+    _summonTimer?.cancel();
     AlarmService.dispose();
     super.dispose();
   }
@@ -566,6 +577,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
       if (wantsFullVersion && mounted) {
         await _openPlansPage();
       }
+
       return;
     }
 
@@ -575,6 +587,12 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
           : '';
       _isChatMode = true;
     });
+  }
+
+  Future<void> _openChatSettings() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+    );
   }
 
   Future<void> _exportChat() async {
@@ -612,7 +630,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
 
   @override
   void onWindowFocus() {
-    if (_wasHidden && !_isActivating) {
+    if (_wasHidden && !_isActivating && !_isChatMode) {
       _handleSummoned();
     }
     _wasHidden = false;
@@ -715,7 +733,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
     _isOpeningAttachmentPicker = isOpen;
   }
 
-  Future<void> _loadClipboardSettings() async {
+  Future<void> _loadClipboardSettings({bool showActivation = false}) async {
     final settings = await AppSettings.loadSettings();
     if (!mounted) return;
     setState(() {
@@ -725,7 +743,11 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
           settings['ignoreEmojisInClipboard'] as bool? ?? true;
       _superAgentsEnabled = settings['superAgentsEnabled'] as bool? ?? false;
       _animationsEnabled = settings['animationsEnabled'] as bool? ?? true;
-      _isActivating = _animationsEnabled;
+      if (showActivation) {
+        _isActivating = _animationsEnabled;
+      } else if (!_animationsEnabled) {
+        _isActivating = false;
+      }
       _enableEmojiPredictions =
           settings['enableEmojiPredictions'] as bool? ?? true;
       final historyRaw = settings['clipboardHistory'] as List<dynamic>?;
@@ -743,10 +765,21 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
     });
     trayPrivateModeNotifier.value = _privateMode;
     traySuperAgentsNotifier.value = _superAgentsEnabled;
-    if (_animationsEnabled) {
-      Future.delayed(Duration(milliseconds: _animationDurationMs), () {
-        if (mounted) setState(() => _isActivating = false);
-      });
+    if (showActivation) {
+      _activationTimer?.cancel();
+      _activationTimer = null;
+      if (_animationsEnabled) {
+        _activationTimer = Timer(
+          Duration(milliseconds: _animationDurationMs),
+          () {
+            _activationTimer = null;
+            if (mounted) setState(() => _isActivating = false);
+          },
+        );
+      }
+    } else if (!_animationsEnabled) {
+      _activationTimer?.cancel();
+      _activationTimer = null;
     }
     final customSoundPath = isDeveloperBuild
         ? settings['customAlarmSoundPath'] as String?
@@ -1398,6 +1431,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
                                         _focusNode.requestFocus();
                                       },
                                       onExport: _exportChat,
+                                      onOpenSettings: _openChatSettings,
                                       onAttachmentPickerChanged:
                                           _setAttachmentPickerOpen,
                                       onPurchaseLicense: _openPlansPage,

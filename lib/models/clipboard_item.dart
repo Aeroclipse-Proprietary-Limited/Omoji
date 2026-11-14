@@ -5,17 +5,14 @@ class ClipboardItem {
   bool isPinned;
   int timestamp;
 
-  ClipboardItem({
-    required this.text,
-    this.isPinned = false,
-    int? timestamp,
-  }) : timestamp = timestamp ?? DateTime.now().millisecondsSinceEpoch;
+  ClipboardItem({required this.text, this.isPinned = false, int? timestamp})
+    : timestamp = timestamp ?? DateTime.now().millisecondsSinceEpoch;
 
   Map<String, dynamic> toJson() => {
-        'text': text,
-        'isPinned': isPinned,
-        'timestamp': timestamp,
-      };
+    'text': text,
+    'isPinned': isPinned,
+    'timestamp': timestamp,
+  };
 
   factory ClipboardItem.fromJson(Map<String, dynamic> json) {
     return ClipboardItem(

@@ -1,0 +1,174 @@
+OMOJI LOCAL MODEL TRAINING AND APP INTEGRATION
+================================================
+
+PURPOSE
+
+This note describes how a trained local model should connect to Omoji and how
+to replace it later. The notebook trains and exports model files; it does not
+implement or select a runtime in the Flutter app.
+
+
+TRAINING OUTPUTS
+
+Run chat-trainer.ipynb from the Omoji workspace. Put one or more UTF-8 .txt
+files in the repository's training_data/ directory. Use the role-labeled
+format described in the notebook and separate conversation blocks with a line
+containing ---.
+
+The notebook writes to training_artifacts/omoji_chat/:
+
+  lora_adapter/     Fine-tuned LoRA adapter and tokenizer
+  hf_merged/        Merged Hugging Face/PyTorch checkpoint for validation/export
+  litert/           LiteRT-LM .litertlm bundle, including the TFLite model,
+                    tokenizer, and runtime metadata
+
+For app inference, use the .litertlm bundle with a compatible LiteRT-LM runtime.
+The merged Hugging Face folder is for training, evaluation, and conversion. A
+bare .tflite file is not a complete chat model: inference also needs the
+tokenizer, Qwen chat template, autoregressive decoding, stop-token handling,
+and KV-cache management. LiteRT-Torch's Hugging Face exporter supports Qwen2.5;
+validate the resulting bundle on the exact runtime and target devices.
+
+This Qwen/PyTorch path does not create a TensorFlow SavedModel. Its mobile
+output is LiteRT/TFLite, optionally packaged as .litertlm.
+
+
+CURRENT OMOJI CONNECTION POINT
+
+The intended route is:
+
+  ui/widgets/clipboard_chat_view.dart
+      -> cloud/chat/chat_api_service.dart: ChatApiService.sendMessage(...)
+          -> local mode: ai/local/omoji_native_chat_endpoint.dart
+              -> ai/models/aeroclipse_model.dart
+                  -> LiteRT-LM runtime and selected .litertlm file
+
+Cloud providers remain separate in cloud/api/cloud_chat_endpoint.dart.
+AeroclipseModel should own local-model selection and the local inference
+facade; it should not replace cloud-provider routing or put model execution
+into the chat widget.
+
+At the time this note was written:
+
+  * aeroclipse_model.dart is an empty extension point.
+  * OmojiNativeChatEndpoint.isAvailable is false and generateReply throws an
+    unimplemented-integration error.
+  * ChatApiService already receives the conversation's List<ChatMessage>, but
+    its local branch currently passes only the latest prompt and attachments
+    to OmojiNativeChatEndpoint.
+
+Therefore, before local multi-turn inference is wired, pass the full message
+history through OmojiNativeChatEndpoint to AeroclipseModel. Otherwise the local
+model cannot see earlier turns. The existing ChatMessage roles are user and
+assistant; pass a system instruction separately as runtime/model
+configuration, or add explicit system-role support consistently if the app
+needs it.
+
+
+RECOMMENDED RESPONSIBILITIES
+
+AeroclipseModel
+  * Exposes a small Dart-facing API for initialize, generate, and dispose.
+  * Reads the selected local model configuration and delegates inference.
+  * Accepts the full conversation history, generation limits, and optional
+    system instruction.
+  * Reports initialization and generation errors; do not silently substitute
+    a different model when loading fails.
+
+LiteRT-LM runtime adapter
+  * Loads the selected .litertlm file and manages engine/conversation lifetime.
+  * Supplies conversation history and generation settings to the runtime.
+  * Returns generated text (or streams tokens if the chat UI is later changed
+    to support streaming).
+  * Keeps platform-specific runtime code out of the endpoint and widget.
+
+OmojiNativeChatEndpoint
+  * Adapts the existing ChatApiService interface to AeroclipseModel.
+  * Becomes available only when a compatible runtime and model are ready.
+  * Rejects unsupported attachments or explicitly extracts their text. The
+    notebook's Qwen text model does not itself understand file, image, or audio
+    attachments.
+
+ChatApiService
+  * Continues to choose local versus cloud mode and surface validation/errors.
+  * Passes message history to the native endpoint when that endpoint is
+    extended for multi-turn inference.
+
+
+CHAT MODEL SELECTION AND CLOUD API SETTINGS
+
+The chat header lets the user choose Local Omoji or one of the cloud models
+supported by CloudChatEndpointRegistry. The selected provider and local/cloud
+mode are saved immediately in Omoji settings.
+
+The main Omoji toolbar's Settings button opens Settings. Under Super Agents,
+enable the feature, select Cloud AI, choose a supported provider, and enter
+that provider's key. API keys are stored separately by provider so switching
+models does not reuse or overwrite another provider's credentials. Older
+settings with a single API key are migrated to the previously selected
+provider when Settings are loaded.
+
+Requesty's model ID remains configurable in Settings. Other cloud model IDs
+are currently selected by the provider endpoint configuration; a future model
+catalog can extend that mapping without moving network logic into the chat UI.
+The local model option is not usable until a local runtime is integrated and
+OmojiNativeChatEndpoint reports that it is available.
+
+
+MODEL SELECTION AND REPLACEMENT
+
+Keep the selected model separate from inference code. A small app-side
+configuration can identify:
+
+  id                 Stable Omoji model identifier
+  artifactPath       Installed .litertlm path
+  runtime            LiteRT-LM runtime identifier
+  contextLength      Must agree with the exported model/runtime limits
+  maxNewTokens       App generation limit
+  systemInstruction  Optional Omoji behavior instruction
+
+For a new fine-tune using the same Qwen2.5 architecture, train and export it,
+install the new .litertlm artifact, then update the selected artifact path or
+model identifier and reinitialize the runtime. Keep the prior file until the
+new one has loaded and passed a local smoke test.
+
+Changing the architecture is more than changing a filename. It may require a
+different LiteRT-Torch model builder, tokenizer and chat template, stop-token
+metadata, .litertlm model type, quantization choice, and runtime support.
+Do not point the Qwen runtime at an arbitrary .tflite or Hugging Face folder.
+
+Store large model artifacts in an application data/model directory or obtain
+them through an intentional model-install/update flow; avoid committing
+multi-gigabyte training outputs or bundling them into every app build without
+checking package size, device storage, licenses, and update behavior.
+
+
+RUNTIME NOTES
+
+LiteRT-LM is the higher-level runtime for packaged chat models, tokenization,
+conversation state, and autoregressive generation. A bare TensorFlow Lite
+Interpreter loop would require Omoji to implement those pieces itself.
+
+The official LiteRT-LM Flutter page points to flutter_gemma, a
+community-maintained integration. Confirm its supported platforms and model
+formats before choosing it. The official LiteRT-LM Kotlin/JVM API documents
+Linux, macOS, and Windows support; a Flutter desktop app may need a platform
+adapter or another compatible binding.
+
+
+REFERENCES
+
+LiteRT-LM Flutter guidance:
+https://developers.google.com/edge/litert-lm/flutter
+
+LiteRT-LM JVM/Android API:
+https://developers.google.com/edge/litert-lm/android
+
+LiteRT-LM bundle builder:
+https://developers.google.com/edge/litert-lm/file_builder
+
+LiteRT-Torch source and generative conversion examples:
+https://github.com/google-ai-edge/litert-torch
+
+Qwen2.5 base model:
+https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct

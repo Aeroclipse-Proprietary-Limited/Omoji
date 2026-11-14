@@ -3,17 +3,18 @@ import 'dart:ui'; // Required for ImageFilter.blur
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:omoji/build_config.dart';
+import 'package:omoji/cloud/api/cloud_chat_endpoint.dart';
+import 'package:omoji/configurations/build_config.dart';
 import 'package:omoji/main.dart';
 import 'package:omoji/services/account_service.dart';
 import 'package:omoji/services/alarm_service.dart';
-import 'package:omoji/services/app_settings.dart';
+import 'package:omoji/configurations/app_settings.dart';
 import 'package:omoji/services/startup_service.dart';
 import 'package:omoji/models/todo_item.dart';
 import 'package:omoji/services/calendar_import_service.dart';
 import 'package:omoji/services/hotkey_service.dart';
 import 'package:omoji/services/logger_service.dart';
-import 'package:omoji/widgets/full_version_prompt.dart';
+import 'package:omoji/ui/widgets/full_version_prompt.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -42,7 +43,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   bool _superAgentsEnabled = false;
   String _superAgentModelType = 'local';
-  String _superAgentCloudProvider = 'OpenAI';
+  String _superAgentCloudProvider =
+      CloudChatEndpointRegistry.supportedProviders.first;
+  final Map<String, String> _superAgentApiKeys = {};
   late TextEditingController _superAgentApiKeyController;
   late TextEditingController _superAgentRequestyModelController;
   String? _superAgentModelOnCooldown;
@@ -58,7 +61,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _secondaryTriggerController = TextEditingController(text: 'Ctrl + Alt + O');
     _superAgentApiKeyController = TextEditingController();
     _superAgentRequestyModelController = TextEditingController(
-      text: 'gemma-4-31b-it',
+      text: 'google studio',
     );
     _loadSettings();
   }
@@ -102,12 +105,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _superAgentsEnabled = settings['superAgentsEnabled'] as bool? ?? false;
       _superAgentModelType =
           settings['superAgentModelType'] as String? ?? 'local';
+      final savedProvider =
+          settings['superAgentCloudProvider'] as String? ?? '';
       _superAgentCloudProvider =
-          settings['superAgentCloudProvider'] as String? ?? 'OpenAI';
+          CloudChatEndpointRegistry.supportedProviders.contains(savedProvider)
+          ? savedProvider
+          : CloudChatEndpointRegistry.supportedProviders.first;
+      _superAgentApiKeys.clear();
+      final savedApiKeys = settings['superAgentApiKeys'];
+      if (savedApiKeys is Map) {
+        for (final entry in savedApiKeys.entries) {
+          if (entry.key is String && entry.value is String) {
+            _superAgentApiKeys[entry.key as String] = entry.value as String;
+          }
+        }
+      }
+      final legacyApiKey = settings['superAgentApiKey'] as String? ?? '';
+      final legacyKeyProvider =
+          settings['superAgentApiKeyProvider'] as String? ?? savedProvider;
+      if (legacyApiKey.isNotEmpty &&
+          !_superAgentApiKeys.containsKey(legacyKeyProvider)) {
+        _superAgentApiKeys[legacyKeyProvider] = legacyApiKey;
+      }
       _superAgentApiKeyController.text =
-          settings['superAgentApiKey'] as String? ?? '';
+          _superAgentApiKeys[_superAgentCloudProvider] ?? '';
       _superAgentRequestyModelController.text =
-          settings['superAgentRequestyModel'] as String? ?? 'gemma-4-31b-it';
+          settings['superAgentRequestyModel'] as String? ?? 'google studio';
       _superAgentModelOnCooldown =
           settings['superAgentModelOnCooldown'] as String?;
       _superAgentModelCooldownUntilMs =
@@ -368,9 +391,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _enableEmojiPredictions = false;
       _superAgentsEnabled = false;
       _superAgentModelType = 'local';
-      _superAgentCloudProvider = 'OpenAI';
+      _superAgentCloudProvider =
+          CloudChatEndpointRegistry.supportedProviders.first;
+      _superAgentApiKeys.clear();
       _superAgentApiKeyController.clear();
-      _superAgentRequestyModelController.text = 'gemma-4-31b-it';
+      _superAgentRequestyModelController.text = 'google studio';
       _superAgentModelOnCooldown = null;
       _superAgentModelCooldownUntilMs = null;
       _animationsEnabled = true;
@@ -457,9 +482,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       superAgentModelType: _superAgentModelType,
       superAgentCloudProvider: _superAgentCloudProvider,
       superAgentApiKey: _superAgentApiKeyController.text.trim(),
+      superAgentApiKeyProvider: _superAgentCloudProvider,
+      superAgentApiKeys: {
+        for (final entry in _superAgentApiKeys.entries)
+          entry.key: entry.value.trim(),
+        if (_superAgentApiKeyController.text.trim().isNotEmpty)
+          _superAgentCloudProvider: _superAgentApiKeyController.text.trim(),
+      },
       superAgentRequestyModel:
           _superAgentRequestyModelController.text.trim().isEmpty
-          ? 'gemma-4-31b-it'
+          ? 'google studio'
           : _superAgentRequestyModelController.text.trim(),
       animationsEnabled: _animationsEnabled,
       runAtLogin: _runAtLogin,
@@ -625,9 +657,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cooldownUntil = _superAgentModelCooldownUntilMs == null
         ? null
-        : DateTime.fromMillisecondsSinceEpoch(
-            _superAgentModelCooldownUntilMs!,
-          ).toLocal();
+        : DateTime.fromMillisecondsSinceEpoch(_superAgentModelCooldownUntilMs!)
+              .toLocal();
     final isModelOnCooldown =
         _superAgentModelOnCooldown != null &&
         cooldownUntil != null &&
@@ -1754,6 +1785,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     if (_superAgentModelType == 'cloud') ...[
                                       const SizedBox(height: 10),
                                       Text(
+                                        'Manage Cloud AI APIs',
+                                        style: TextStyle(
+                                          color: textColor,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Choose a provider and save its API key. Keys are kept separately for each provider.',
+                                        style: TextStyle(
+                                          color: subtitleColor,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Text(
                                         'Cloud AI Provider',
                                         style: TextStyle(
                                           color: subtitleColor,
@@ -1781,34 +1829,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                                 vertical: 10,
                                               ),
                                         ),
-                                        items: const [
-                                          DropdownMenuItem(
-                                            value: 'OpenAI',
-                                            child: Text(
-                                              'OpenAI (GPT-4o / GPT-4)',
+                                        items: [
+                                          for (final provider
+                                              in CloudChatEndpointRegistry
+                                                  .supportedProviders)
+                                            DropdownMenuItem(
+                                              value: provider,
+                                              child: Text(
+                                                CloudChatEndpointRegistry.providerLabel(
+                                                  provider,
+                                                ),
+                                              ),
                                             ),
-                                          ),
-                                          DropdownMenuItem(
-                                            value: 'Gemini',
-                                            child: Text('Google AI Studio · Gemma 4 31B IT'),
-                                          ),
-                                          DropdownMenuItem(
-                                            value: 'Anthropic',
-                                            child: Text('Anthropic Claude'),
-                                          ),
-                                          DropdownMenuItem(
-                                            value: 'DeepSeek',
-                                            child: Text('DeepSeek R1 / V3'),
-                                          ),
-                                          DropdownMenuItem(
-                                            value: 'Requesty',
-                                            child: Text('Requesty · choose model below'),
-                                          ),
                                         ],
                                         onChanged: (val) {
                                           if (val == null) return;
                                           setState(() {
+                                            final currentKey =
+                                                _superAgentApiKeyController.text
+                                                    .trim();
+                                            if (currentKey.isNotEmpty) {
+                                              _superAgentApiKeys[_superAgentCloudProvider] =
+                                                  currentKey;
+                                            }
                                             _superAgentCloudProvider = val;
+                                            _superAgentApiKeyController.text =
+                                                _superAgentApiKeys[val] ?? '';
                                             _hasUnsavedChanges = true;
                                           });
                                         },
@@ -1842,6 +1888,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                             : _superAgentCloudProvider ==
                                                   'Requesty'
                                             ? 'Requesty API Key'
+                                            : _superAgentCloudProvider ==
+                                                  'Xiaomi'
+                                            ? 'ZenMux API Key'
                                             : 'API Key',
                                         style: TextStyle(
                                           color: subtitleColor,
@@ -1857,12 +1906,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                           fontSize: 13,
                                         ),
                                         decoration: InputDecoration(
-                                          hintText: _superAgentCloudProvider ==
+                                          hintText:
+                                              _superAgentCloudProvider ==
                                                   'Gemini'
                                               ? 'Enter your Google AI Studio key...'
                                               : _superAgentCloudProvider ==
                                                     'Requesty'
                                               ? 'Enter your Requesty key...'
+                                              : _superAgentCloudProvider ==
+                                                    'Xiaomi'
+                                              ? 'Enter your ZenMux key...'
                                               : 'Enter your API key...',
                                           isDense: true,
                                           border: OutlineInputBorder(
@@ -1878,6 +1931,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         ),
                                         onChanged: (val) {
                                           setState(() {
+                                            if (val.trim().isEmpty) {
+                                              _superAgentApiKeys.remove(
+                                                _superAgentCloudProvider,
+                                              );
+                                            } else {
+                                              _superAgentApiKeys[_superAgentCloudProvider] =
+                                                  val.trim();
+                                            }
                                             _hasUnsavedChanges = true;
                                           });
                                         },
@@ -1912,8 +1973,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                             fontSize: 13,
                                           ),
                                           decoration: InputDecoration(
-                                            hintText:
-                                                'e.g. gemma-4-31b-it or provider/model',
+                                            hintText: 'e.g. google studio or provider/model',
                                             isDense: true,
                                             border: OutlineInputBorder(
                                               borderRadius:
@@ -1932,6 +1992,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         const SizedBox(height: 6),
                                         Text(
                                           'Paste a model ID from Requesty’s Model Library. Only models marked Free are zero-cost; a model ID may also select paid usage.',
+                                          style: TextStyle(
+                                            color: subtitleColor,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
+                                      if (_superAgentCloudProvider ==
+                                          'Xiaomi') ...[
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          'Uses Xiaomi MiMo-V2.6-Flash through ZenMux.',
                                           style: TextStyle(
                                             color: subtitleColor,
                                             fontSize: 11,

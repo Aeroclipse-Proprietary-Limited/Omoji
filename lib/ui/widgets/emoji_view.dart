@@ -1,4 +1,4 @@
-// lib/widgets/emoji_view.dart
+// lib/ui/widgets/emoji_view.dart
 
 import 'package:flutter/material.dart';
 import 'package:omoji/data/emoji_map.dart';

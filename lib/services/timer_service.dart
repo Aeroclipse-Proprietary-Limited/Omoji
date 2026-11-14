@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:omoji/services/alarm_service.dart';
-import 'package:omoji/services/app_settings.dart';
+import 'package:omoji/configurations/app_settings.dart';
 
 class TimerService {
   static int durationSeconds = 300; // Default 5 minutes

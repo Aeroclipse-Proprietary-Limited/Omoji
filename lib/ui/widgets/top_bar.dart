@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:omoji/build_config.dart';
+import 'package:omoji/configurations/build_config.dart';
 import 'package:omoji/services/update_check_service.dart';
-import 'package:omoji/settings.dart';
+import 'package:omoji/ui/screens/settings_screen.dart';
 
 class TopBar extends StatefulWidget {
   final FocusNode searchFocusNode;

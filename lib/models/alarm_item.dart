@@ -6,7 +6,8 @@ class AlarmItem {
   String label;
   bool isEnabled;
   List<int> repeatDays; // 1 = Mon, 2 = Tue, ..., 7 = Sun. Empty list = One time
-  String? lastFiredDate; // YYYY-MM-DD to avoid re-triggering within the same minute
+  String?
+  lastFiredDate; // YYYY-MM-DD to avoid re-triggering within the same minute
   int autoSilenceMinutes; // Default 5 minutes
 
   AlarmItem({
@@ -17,26 +18,32 @@ class AlarmItem {
     List<int>? repeatDays,
     this.lastFiredDate,
     int? autoSilenceMinutes,
-  })  : repeatDays = repeatDays ?? [],
-        autoSilenceMinutes = autoSilenceMinutes ?? 5;
+  }) : repeatDays = repeatDays ?? [],
+       autoSilenceMinutes = autoSilenceMinutes ?? 5;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'time': time,
-        'label': label,
-        'isEnabled': isEnabled,
-        'repeatDays': repeatDays,
-        'lastFiredDate': lastFiredDate,
-        'autoSilenceMinutes': autoSilenceMinutes,
-      };
+    'id': id,
+    'time': time,
+    'label': label,
+    'isEnabled': isEnabled,
+    'repeatDays': repeatDays,
+    'lastFiredDate': lastFiredDate,
+    'autoSilenceMinutes': autoSilenceMinutes,
+  };
 
   factory AlarmItem.fromJson(Map<String, dynamic> json) {
     return AlarmItem(
-      id: (json['id'] as String?) ?? DateTime.now().millisecondsSinceEpoch.toString(),
+      id:
+          (json['id'] as String?) ??
+          DateTime.now().millisecondsSinceEpoch.toString(),
       time: (json['time'] as String?) ?? '08:00',
       label: (json['label'] as String?) ?? 'Alarm',
       isEnabled: (json['isEnabled'] as bool?) ?? true,
-      repeatDays: (json['repeatDays'] as List<dynamic>?)?.map((e) => e as int).toList() ?? [],
+      repeatDays:
+          (json['repeatDays'] as List<dynamic>?)
+              ?.map((e) => e as int)
+              .toList() ??
+          [],
       lastFiredDate: json['lastFiredDate'] as String?,
       autoSilenceMinutes: (json['autoSilenceMinutes'] as int?) ?? 5,
     );
@@ -53,7 +60,9 @@ class AlarmItem {
         repeatDays.contains(5)) {
       return 'Weekdays';
     }
-    if (repeatDays.length == 2 && repeatDays.contains(6) && repeatDays.contains(7)) {
+    if (repeatDays.length == 2 &&
+        repeatDays.contains(6) &&
+        repeatDays.contains(7)) {
       return 'Weekends';
     }
     const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

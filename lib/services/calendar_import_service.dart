@@ -163,9 +163,8 @@ class CalendarImportService {
   }
 
   static DateTime? _parseUsDate(String date, String time) {
-    final match = RegExp(
-      r'^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$',
-    ).firstMatch(date);
+    final match = RegExp(r'^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$')
+        .firstMatch(date);
     if (match == null) return null;
     var year = int.parse(match[3]!);
     if (year < 100) year += year < 70 ? 2000 : 1900;

@@ -38,11 +38,11 @@ migrate_working_dir/
 .vscode
 .agents
 .flatpak-builder/
-lib/models/.ipynb_checkpoints
-lib/models/fine_tuned_classifier/
-lib/models/training data
+lib/ai/training/.ipynb_checkpoints
+lib/ai/training/fine_tuned_classifier/
+lib/ai/training/training data
 System python environment
-lib/models/model_results/
+lib/ai/training/model_results/
 venv
 
 # Symbolication related
@@ -58,11 +58,15 @@ app.*.map.json
 /android/app/release
 
 # Misc
-lib/models/model_output/checkpoint-3
-lib/models/mobile_model_raw
-lib/models/llama.cpp
+lib/ai/training/model_output/checkpoint-3
+lib/ai/training/mobile_model_raw
+lib/ai/local/llama.cpp
 
 # Money maker
 scripts/install_user.sh
+
+# Local model training outputs
+/training_artifacts/
+
 # Widget Preview related
 .widget_preview/

@@ -4,7 +4,7 @@ import 'package:omoji/models/alarm_item.dart';
 import 'package:omoji/models/todo_item.dart';
 import 'package:omoji/services/alarm_service.dart';
 import 'package:omoji/services/account_service.dart';
-import 'package:omoji/services/app_settings.dart';
+import 'package:omoji/configurations/app_settings.dart';
 import 'package:omoji/services/calendar_import_service.dart';
 import 'package:omoji/services/stopwatch_service.dart';
 import 'package:omoji/services/timer_service.dart';
@@ -976,9 +976,9 @@ class _ClockViewState extends State<ClockView> {
                           ),
                           Switch(
                             value: alarm.isEnabled,
-                            activeThumbColor: Theme.of(
-                              context,
-                            ).colorScheme.primary,
+                            activeThumbColor: Theme.of(context)
+                                .colorScheme
+                                .primary,
                             onChanged: (val) {
                               setState(() {
                                 alarm.isEnabled = val;
@@ -1349,9 +1349,8 @@ class _ClockViewState extends State<ClockView> {
                         color: cardBg,
                         border: Border.all(
                           color: canEdit
-                              ? Theme.of(
-                                  context,
-                                ).colorScheme.primary.withValues(alpha: 0.6)
+                              ? Theme.of(context).colorScheme.primary
+                                    .withValues(alpha: 0.6)
                               : cardBorder,
                         ),
                         borderRadius: BorderRadius.circular(16),
@@ -1375,9 +1374,8 @@ class _ClockViewState extends State<ClockView> {
                             Icon(
                               Icons.edit_outlined,
                               size: 18,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.primary.withValues(alpha: 0.7),
+                              color: Theme.of(context).colorScheme.primary
+                                  .withValues(alpha: 0.7),
                             ),
                           ],
                         ],

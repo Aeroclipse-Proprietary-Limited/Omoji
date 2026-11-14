@@ -2,7 +2,7 @@
 
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:omoji/services/app_settings.dart';
+import 'package:omoji/configurations/app_settings.dart';
 
 class StopwatchService {
   static bool isRunning = false;

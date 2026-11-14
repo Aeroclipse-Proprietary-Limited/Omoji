@@ -5,8 +5,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:omoji/screens/home_screen.dart';
-import 'package:omoji/services/app_settings.dart';
+import 'package:omoji/ui/screens/home_screen.dart';
+import 'package:omoji/configurations/app_settings.dart';
 import 'package:omoji/services/startup_service.dart';
 import 'package:omoji/services/stopwatch_service.dart';
 import 'package:omoji/services/timer_service.dart';

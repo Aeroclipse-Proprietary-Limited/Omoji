@@ -12,8 +12,8 @@ class QuantumAttachment {
   });
 }
 
-class QuantumNetworkService {
-  const QuantumNetworkService();
+class OmojiNativeChatEndpoint {
+  const OmojiNativeChatEndpoint();
 
   bool get isAvailable => false;
 

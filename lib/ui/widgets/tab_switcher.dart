@@ -1,7 +1,7 @@
-// lib/widgets/tab_switcher.dart
+// lib/ui/widgets/tab_switcher.dart
 
 import 'package:flutter/material.dart';
-import 'package:omoji/build_config.dart';
+import 'package:omoji/configurations/build_config.dart';
 
 class TabSwitcher extends StatelessWidget {
   static const _transitionDuration = Duration(milliseconds: 150);
