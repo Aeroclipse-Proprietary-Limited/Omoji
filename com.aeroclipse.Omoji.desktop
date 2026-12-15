@@ -1,9 +1,11 @@
 [Desktop Entry]
-Version=1.2.6
+Version=1.2.8
 Type=Application
 Name=Omoji
 Comment=Glassmorphic desktop emoji picker and clipboard history manager
 Exec=omoji
 Icon=com.aeroclipse.Omoji
 Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
 Categories=Utility;Office;

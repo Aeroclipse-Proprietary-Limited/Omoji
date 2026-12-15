@@ -20,6 +20,7 @@ mkdir -p "${PKG_DIR}/usr/share/applications"
 mkdir -p "${PKG_DIR}/usr/share/pixmaps"
 mkdir -p "${PKG_DIR}/usr/share/icons/hicolor/256x256/apps"
 mkdir -p "${PKG_DIR}/usr/share/icons/hicolor/scalable/apps"
+mkdir -p "${PKG_DIR}/usr/share/omoji"
 
 # Copy built bundle and prediction daemon scripts/data
 cp -r build/linux/x64/release/bundle/* "${PKG_DIR}/usr/lib/omoji/"
@@ -27,6 +28,7 @@ mkdir -p "${PKG_DIR}/usr/lib/omoji/lib/scripts"
 mkdir -p "${PKG_DIR}/usr/lib/omoji/lib/data"
 cp scripts/emoji_prediction_daemon.py scripts/omoji_paste.py "${PKG_DIR}/usr/lib/omoji/lib/scripts/"
 cp -r lib/data/* "${PKG_DIR}/usr/lib/omoji/lib/data/"
+install -m 644 linux/99-omoji-uinput.rules "${PKG_DIR}/usr/share/omoji/99-omoji-uinput.rules"
 
 # Create launcher script
 cat << 'EOF' > "${PKG_DIR}/usr/bin/omoji"

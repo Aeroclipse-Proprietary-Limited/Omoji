@@ -4,15 +4,144 @@
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
+#ifdef GDK_WINDOWING_WAYLAND
+#include <gdk/gdkwayland.h>
+#endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "desktop_multi_window/desktop_multi_window_plugin.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
 };
 
+struct OmojiWindowState {
+  GtkWindow* window;
+  FlView* view;
+  gboolean was_unmapped;
+  gboolean refresh_pending;
+  guint refresh_idle_id;
+  guint restore_idle_id;
+  gint restore_width;
+  gint restore_height;
+};
+
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+static void cancel_pending_window_refresh(OmojiWindowState* state) {
+  if (state->refresh_idle_id != 0) {
+    g_source_remove(state->refresh_idle_id);
+    state->refresh_idle_id = 0;
+  }
+  if (state->restore_idle_id != 0) {
+    g_source_remove(state->restore_idle_id);
+    state->restore_idle_id = 0;
+  }
+  state->refresh_pending = FALSE;
+}
+
+static void window_state_free(gpointer data) {
+  OmojiWindowState* state = static_cast<OmojiWindowState*>(data);
+  cancel_pending_window_refresh(state);
+  g_free(state);
+}
+
+static void queue_resize_and_draw_recursive(GtkWidget* widget, gpointer) {
+  if (widget == nullptr) return;
+  gtk_widget_queue_resize(widget);
+  gtk_widget_queue_draw(widget);
+  if (GTK_IS_CONTAINER(widget)) {
+    gtk_container_forall(GTK_CONTAINER(widget),
+                         queue_resize_and_draw_recursive, nullptr);
+  }
+}
+
+static gboolean is_wayland_window(GtkWindow* window) {
+#ifdef GDK_WINDOWING_WAYLAND
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+  return display != nullptr && GDK_IS_WAYLAND_DISPLAY(display);
+#else
+  (void)window;
+  return FALSE;
+#endif
+}
+
+static gboolean restore_nudged_window_size_cb(gpointer user_data) {
+  OmojiWindowState* state = static_cast<OmojiWindowState*>(user_data);
+  state->restore_idle_id = 0;
+  state->refresh_pending = FALSE;
+  if (GTK_IS_WIDGET(state->window) &&
+      gtk_widget_get_mapped(GTK_WIDGET(state->window)) &&
+      gtk_widget_get_visible(GTK_WIDGET(state->window))) {
+    gtk_window_resize(state->window, state->restore_width,
+                      state->restore_height);
+    if (GTK_IS_WIDGET(state->view)) {
+      queue_resize_and_draw_recursive(GTK_WIDGET(state->view), nullptr);
+    }
+  }
+  return G_SOURCE_REMOVE;
+}
+
+static gboolean refresh_mapped_window_cb(gpointer user_data) {
+  OmojiWindowState* state = static_cast<OmojiWindowState*>(user_data);
+  state->refresh_idle_id = 0;
+  if (!GTK_IS_WIDGET(state->window) ||
+      !gtk_widget_get_mapped(GTK_WIDGET(state->window)) ||
+      !gtk_widget_get_visible(GTK_WIDGET(state->window))) {
+    state->refresh_pending = FALSE;
+    return G_SOURCE_REMOVE;
+  }
+
+  gint width = 460;
+  gint height = 600;
+  gtk_window_get_size(state->window, &width, &height);
+  if (width <= 0) width = 460;
+  if (height <= 0) height = 600;
+  state->restore_width = width;
+  state->restore_height = height;
+
+  if (GTK_IS_WIDGET(state->view)) {
+    queue_resize_and_draw_recursive(GTK_WIDGET(state->view), nullptr);
+  }
+
+  // Flutter's Wayland subsurface renderer destroys its wl_subsurface on
+  // unmap and only recreates it on realize or size-allocate. When a hidden
+  // window is re-shown at the same dimensions, GTK maps the new wl_surface
+  // without emitting a size-allocate after map, leaving the window empty
+  // and transparent. A 1px resize nudge after map forces size-allocate and
+  // a fresh Flutter frame onto the newly mapped surface.
+  if (is_wayland_window(state->window)) {
+    const gint nudged_width = width > 1 ? width - 1 : width + 1;
+    gtk_window_resize(state->window, nudged_width, height);
+    state->restore_idle_id =
+        g_timeout_add(35, restore_nudged_window_size_cb, state);
+  } else {
+    state->refresh_pending = FALSE;
+  }
+
+  return G_SOURCE_REMOVE;
+}
+
+static void schedule_window_refresh(OmojiWindowState* state) {
+  if (state == nullptr || state->refresh_pending) return;
+  state->refresh_pending = TRUE;
+  state->refresh_idle_id = g_idle_add(refresh_mapped_window_cb, state);
+}
+
+static void window_unmap_cb(GtkWidget*, gpointer user_data) {
+  OmojiWindowState* state = static_cast<OmojiWindowState*>(user_data);
+  state->was_unmapped = TRUE;
+  cancel_pending_window_refresh(state);
+}
+
+static void window_map_after_cb(GtkWidget* widget, gpointer user_data) {
+  OmojiWindowState* state = static_cast<OmojiWindowState*>(user_data);
+  if (!state->was_unmapped) return;
+  state->was_unmapped = FALSE;
+  if (!gtk_widget_get_visible(widget)) return;
+  schedule_window_refresh(state);
+}
 
 static void clipboard_owner_change_cb(GtkClipboard*,
                                      GdkEventOwnerChange*,
@@ -38,6 +167,34 @@ static void window_control_method_call_cb(FlMethodChannel* channel,
                                            gpointer user_data) {
   GtkWindow* window = GTK_WINDOW(user_data);
   const gchar* method = fl_method_call_get_name(method_call);
+
+  if (g_strcmp0(method, "restoreMainWindow") == 0) {
+    gtk_window_set_default_size(window, 460, 600);
+    gtk_window_resize(window, 460, 600);
+    gtk_window_set_keep_above(window, FALSE);
+    gtk_window_set_skip_taskbar_hint(window, TRUE);
+    gtk_window_set_skip_pager_hint(window, TRUE);
+    gtk_window_set_accept_focus(window, TRUE);
+    gtk_window_set_focus_on_map(window, TRUE);
+    gtk_widget_set_can_focus(GTK_WIDGET(window), TRUE);
+    gtk_widget_set_opacity(GTK_WIDGET(window), 1.0);
+    GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+    GdkMonitor* monitor = gdk_display_get_primary_monitor(display);
+    GdkRectangle geometry;
+    if (monitor != nullptr) {
+      gdk_monitor_get_geometry(monitor, &geometry);
+      gtk_window_move(window, geometry.x + (geometry.width - 460) / 2,
+                      geometry.y + (geometry.height - 600) / 2);
+    }
+    // Overlay dismissal can leave the window mapped but transparent.
+    schedule_window_refresh(static_cast<OmojiWindowState*>(
+        g_object_get_data(G_OBJECT(window), "omoji_window_state")));
+
+    g_autoptr(FlMethodResponse) response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+    fl_method_call_respond(method_call, response, nullptr);
+    return;
+  }
 
   if (g_strcmp0(method, "showOverlay") == 0) {
     FlValue* args = fl_method_call_get_args(method_call);
@@ -75,7 +232,7 @@ static void window_control_method_call_cb(FlMethodChannel* channel,
   if (g_strcmp0(method, "hideOverlay") == 0) {
     gtk_widget_set_opacity(GTK_WIDGET(window), 0.0);
     gtk_window_move(window, -9999, -9999);
-    gtk_window_set_skip_taskbar_hint(window, FALSE);
+    gtk_window_set_skip_taskbar_hint(window, TRUE);
     gtk_window_set_keep_above(window, FALSE);
     gtk_window_set_accept_focus(window, TRUE);
     gtk_window_set_focus_on_map(window, TRUE);
@@ -143,6 +300,9 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
+  gtk_window_set_skip_taskbar_hint(window, TRUE);
+  gtk_window_set_skip_pager_hint(window, TRUE);
+
   g_signal_connect(window, "focus-in-event", G_CALLBACK(window_focus_in_cb), NULL);
 
   // Use a header bar when running in GNOME as this is the common style used
@@ -202,6 +362,8 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  desktop_multi_window_plugin_set_window_created_callback(
+      [](FlPluginRegistry* registry) { fl_register_plugins(registry); });
 
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   g_autoptr(FlMethodChannel) channel = fl_method_channel_new(
@@ -216,6 +378,15 @@ static void my_application_activate(GApplication* application) {
       static_cast<GConnectFlags>(0));
   fl_method_channel_set_method_call_handler(
       channel, window_control_method_call_cb, window, nullptr);
+
+  OmojiWindowState* window_state = g_new0(OmojiWindowState, 1);
+  window_state->window = window;
+  window_state->view = view;
+  g_object_set_data_full(G_OBJECT(window), "omoji_window_state", window_state,
+                         window_state_free);
+  g_signal_connect(window, "unmap", G_CALLBACK(window_unmap_cb), window_state);
+  g_signal_connect_after(window, "map", G_CALLBACK(window_map_after_cb),
+                         window_state);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

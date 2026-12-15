@@ -192,18 +192,23 @@ class PasteService {
       );
     }
 
+    final ydotoolArguments = await _ydotoolPasteArguments();
     final pasteCommands = _isWayland
         ? <(String, String, List<String>)>[
-            ('ydotool', 'ydotool', ['key', 'ctrl+v']),
             ('wtype', 'wtype', ['-M', 'ctrl', '-k', 'v', '-m', 'ctrl']),
+            ('ydotool', 'ydotool', ydotoolArguments),
           ]
         : <(String, String, List<String>)>[
             ('xdotool', 'xdotool', ['key', '--clearmodifiers', 'ctrl+v']),
             ('wtype', 'wtype', ['-M', 'ctrl', '-k', 'v', '-m', 'ctrl']),
-            ('ydotool', 'ydotool', ['key', 'ctrl+v']),
+            ('ydotool', 'ydotool', ydotoolArguments),
           ];
 
     for (final (label, executable, arguments) in pasteCommands) {
+      if (executable == 'ydotool') {
+        if (await _runYdotoolPaste(arguments)) return true;
+        continue;
+      }
       if (await _runPasteTool(label, executable, arguments)) return true;
     }
 
@@ -219,10 +224,6 @@ class PasteService {
       return true;
     }
 
-    if (await _runPasteTool('ydotool', 'ydotool', ['key', 'ctrl+v'])) {
-      return true;
-    }
-
     await LoggerService.error(
       'PasteService: Auto-paste failed on Linux: no available input method could send the selection. '
       'The selected text remains on the clipboard.',
@@ -230,11 +231,57 @@ class PasteService {
     return false;
   }
 
+  static bool ydotoolUsesRawKeycodesFromHelp(String helpText) {
+    final normalized = helpText.toLowerCase();
+    return normalized.contains('<keycode>') ||
+        normalized.contains('raw keycodes');
+  }
+
+  static Future<List<String>> _ydotoolPasteArguments() async {
+    try {
+      final result = await Process.run('ydotool', [
+        'key',
+        '--help',
+      ]).timeout(const Duration(seconds: 1));
+      final helpText = '${result.stdout}\n${result.stderr}';
+      if (ydotoolUsesRawKeycodesFromHelp(helpText)) {
+        return const ['key', '29:1', '47:1', '47:0', '29:0'];
+      }
+    } catch (_) {}
+    return const ['key', 'ctrl+v'];
+  }
+
+  static Future<bool> _runYdotoolPaste(List<String> arguments) async {
+    if (await _runPasteTool('ydotool', 'ydotool', arguments)) return true;
+    final configuredSocket = Platform.environment['YDOTOOL_SOCKET'];
+    if (configuredSocket != null && configuredSocket.isNotEmpty) return false;
+
+    final runtimeDir = Platform.environment['XDG_RUNTIME_DIR'];
+    final candidates = <String>[
+      if (runtimeDir != null && runtimeDir.isNotEmpty)
+        '$runtimeDir/.ydotool_socket',
+      '/tmp/.ydotool_socket',
+    ];
+    for (final socketPath in candidates.toSet()) {
+      if (!File(socketPath).existsSync()) continue;
+      if (await _runPasteTool(
+        'ydotool',
+        'ydotool',
+        arguments,
+        environment: {'YDOTOOL_SOCKET': socketPath},
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static Future<bool> _runPasteTool(
     String label,
     String executable,
-    List<String> arguments,
-  ) async {
+    List<String> arguments, {
+    Map<String, String>? environment,
+  }) async {
     await LoggerService.info(
       'PasteService: attempting tool: $label ($executable)',
     );
@@ -242,6 +289,7 @@ class PasteService {
       final result = await Process.run(
         executable,
         arguments,
+        environment: environment,
       ).timeout(const Duration(seconds: 2));
       if (result.exitCode == 0) {
         await LoggerService.info(

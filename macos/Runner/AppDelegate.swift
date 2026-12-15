@@ -19,6 +19,8 @@ class AppDelegate: FlutterAppDelegate {
       window.standardWindowButton(.closeButton)?.isHidden = true
     }
     super.applicationDidFinishLaunching(notification)
+    // Omoji is controlled from its menu bar status item, not the Dock.
+    NSApp.setActivationPolicy(.accessory)
   }
 
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

@@ -7,12 +7,14 @@ class EmojiView extends StatelessWidget {
   final String searchQuery;
   final List<String> recentEmojis;
   final ValueChanged<String> onSelectEmoji;
+  final ValueChanged<String>? onStartChat;
 
   const EmojiView({
     super.key,
     required this.searchQuery,
     required this.recentEmojis,
     required this.onSelectEmoji,
+    this.onStartChat,
   });
 
   Widget _buildRecentEmojisSection(BuildContext context) {
@@ -26,8 +28,11 @@ class EmojiView extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 4.0),
           child: Row(
             children: [
-              Icon(Icons.history,
-                  size: 16, color: textColor.withValues(alpha: 0.4)),
+              Icon(
+                Icons.history,
+                size: 16,
+                color: textColor.withValues(alpha: 0.4),
+              ),
               const SizedBox(width: 6),
               Text(
                 'Recently Used',
@@ -59,9 +64,12 @@ class EmojiView extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
                   decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.18),
-                    border:
-                        Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.35)),
+                    color: Theme.of(context).colorScheme.primary
+                        .withValues(alpha: 0.18),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.primary
+                          .withValues(alpha: 0.35),
+                    ),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   alignment: Alignment.center,
@@ -163,11 +171,35 @@ class EmojiView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sections = _buildEmojiSections(context);
     return ListView(
       children: [
         if (searchQuery.isEmpty && recentEmojis.isNotEmpty)
           _buildRecentEmojisSection(context),
-        ..._buildEmojiSections(context),
+        if (searchQuery.isNotEmpty && sections.isEmpty) ...[
+          const SizedBox(height: 32),
+          Center(
+            child: Text(
+              'No matching emojis found',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: 0.6),
+                fontSize: 13,
+              ),
+            ),
+          ),
+          if (onStartChat != null) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: OutlinedButton.icon(
+                onPressed: () => onStartChat?.call(searchQuery),
+                icon: const Icon(Icons.auto_awesome_rounded, size: 17),
+                label: const Text('Ask/Tell Omoji'),
+              ),
+            ),
+          ],
+        ],
+        ...sections,
       ],
     );
   }

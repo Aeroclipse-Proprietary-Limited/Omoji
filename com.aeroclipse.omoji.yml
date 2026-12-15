@@ -21,5 +21,5 @@ modules:
     sources:
       - type: git
         url: https://aeroclipse-bw.web.app
-        tag: v1.2.6
+        tag: v1.2.8
         commit: 59f02e5314e2ee25fa12263306fc111b70b17cb9 # Replace with your actual full git commit SHA

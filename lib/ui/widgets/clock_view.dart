@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:omoji/main.dart';
 import 'package:omoji/models/alarm_item.dart';
+import 'package:omoji/models/note_item.dart';
 import 'package:omoji/models/todo_item.dart';
 import 'package:omoji/services/alarm_service.dart';
 import 'package:omoji/services/account_service.dart';
@@ -14,6 +15,8 @@ class ClockView extends StatefulWidget {
   final ValueChanged<List<AlarmItem>> onAlarmsChanged;
   final List<TodoItem> todos;
   final ValueChanged<List<TodoItem>> onTodosChanged;
+  final List<NoteItem> notes;
+  final ValueChanged<List<NoteItem>> onNotesChanged;
 
   const ClockView({
     super.key,
@@ -21,6 +24,8 @@ class ClockView extends StatefulWidget {
     required this.onAlarmsChanged,
     this.todos = const [],
     required this.onTodosChanged,
+    this.notes = const [],
+    required this.onNotesChanged,
   });
 
   @override
@@ -31,6 +36,122 @@ class _ClockViewState extends State<ClockView> {
   String _subTab = 'alarms'; // 'alarms', 'stopwatch', 'timer', 'todo'
   late String _todoFilter; // initialized from todoDefaultViewNotifier
   final Set<String> _expandedTodoIds = {};
+
+  Future<void> _showAddEditNoteDialog([NoteItem? existing]) async {
+    final titleController = TextEditingController(text: existing?.title ?? '');
+    final contentController = TextEditingController(
+      text: existing?.content ?? '',
+    );
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(existing == null ? 'Add Note' : 'Edit Note'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleController,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'Title (optional)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: contentController,
+                minLines: 3,
+                maxLines: 8,
+                decoration: const InputDecoration(
+                  labelText: 'Note',
+                  alignLabelWithHint: true,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final title = titleController.text.trim();
+              final content = contentController.text.trim();
+              if (title.isEmpty && content.isEmpty) {
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  const SnackBar(content: Text('Enter a title or note.')),
+                );
+                return;
+              }
+
+              final updated = List<NoteItem>.from(widget.notes);
+              if (existing == null) {
+                updated.add(
+                  NoteItem(
+                    id: DateTime.now().microsecondsSinceEpoch.toString(),
+                    title: title,
+                    content: content,
+                  ),
+                );
+              } else {
+                existing
+                  ..title = title
+                  ..content = content
+                  ..updatedAt = DateTime.now();
+              }
+              widget.onNotesChanged(updated);
+              await AppSettings.saveSettings(
+                notes: updated,
+                pinnedNotesAlwaysOnTop:
+                    AppSettings.pinnedNotesAlwaysOnTopNotifier.value,
+              );
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+            },
+            child: const Text('Save Note'),
+          ),
+        ],
+      ),
+    );
+
+    titleController.dispose();
+    contentController.dispose();
+  }
+
+  Future<void> _deleteNote(NoteItem note) async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete note?'),
+        content: Text(
+          '“${note.title.isEmpty ? 'Untitled note' : note.title}” will be deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (shouldDelete != true) return;
+
+    final updated = List<NoteItem>.from(widget.notes)..remove(note);
+    widget.onNotesChanged(updated);
+    await AppSettings.saveSettings(
+      notes: updated,
+      pinnedNotesAlwaysOnTop: AppSettings.pinnedNotesAlwaysOnTopNotifier.value,
+    );
+  }
 
   Future<void> _showNotesOverview(TodoItem todo) async {
     await showDialog<void>(
@@ -44,6 +165,32 @@ class _ClockViewState extends State<ClockView> {
               todo.description.trim().isEmpty
                   ? 'No additional details provided.'
                   : todo.description,
+              style: const TextStyle(height: 1.5),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showNoteOverview(NoteItem note) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(note.title.isEmpty ? 'Untitled note' : note.title),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 360),
+          child: SingleChildScrollView(
+            child: SelectableText(
+              note.content.trim().isEmpty
+                  ? 'This note has no additional text.'
+                  : note.content,
               style: const TextStyle(height: 1.5),
             ),
           ),
@@ -395,10 +542,15 @@ class _ClockViewState extends State<ClockView> {
   }
 
   // --- To-Do / Event Reminder Add/Edit Dialog ---
-  void _showAddEditTodoDialog([TodoItem? existing]) async {
-    final titleController = TextEditingController(text: existing?.title ?? '');
+  void _showAddEditTodoDialog([
+    TodoItem? existing,
+    NoteItem? convertingNote,
+  ]) async {
+    final titleController = TextEditingController(
+      text: existing?.title ?? convertingNote?.title ?? '',
+    );
     final descController = TextEditingController(
-      text: existing?.description ?? '',
+      text: existing?.description ?? convertingNote?.content ?? '',
     );
     DateTime selectedDateTime =
         existing?.targetDateTime ?? DateTime.now().add(const Duration(days: 7));
@@ -708,7 +860,7 @@ class _ClockViewState extends State<ClockView> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primaryColor,
                   ),
-                  onPressed: () {
+                  onPressed: () async {
                     final title = titleController.text.trim();
                     if (title.isEmpty) return;
 
@@ -731,8 +883,21 @@ class _ClockViewState extends State<ClockView> {
                     }
 
                     widget.onTodosChanged(updated);
-                    AppSettings.saveSettings(todos: updated);
+                    if (convertingNote != null) {
+                      final updatedNotes = List<NoteItem>.from(widget.notes)
+                        ..remove(convertingNote);
+                      widget.onNotesChanged(updatedNotes);
+                      await AppSettings.saveSettings(
+                        todos: updated,
+                        notes: updatedNotes,
+                        pinnedNotesAlwaysOnTop:
+                            AppSettings.pinnedNotesAlwaysOnTopNotifier.value,
+                      );
+                    } else {
+                      await AppSettings.saveSettings(todos: updated);
+                    }
                     AlarmService.updateTodos(updated);
+                    if (!context.mounted) return;
                     Navigator.pop(context);
                   },
                   child: const Text(
@@ -779,58 +944,189 @@ class _ClockViewState extends State<ClockView> {
     );
   }
 
-  Widget _buildSubTabButton(String id, String label, IconData icon) {
+  Widget _buildSubTabButton(
+    String id,
+    String label,
+    IconData icon, {
+    required bool compact,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isActive = _subTab == id;
     final textColor = isDark ? Colors.white : Colors.black87;
+    final primaryColor = Theme.of(context).colorScheme.primary;
 
-    return Focus(
-      canRequestFocus: false,
-      child: InkWell(
-        onTap: () => setState(() {
-          _subTab = id;
-          // Reset to the user's preferred default view each time they open To-Do
-          if (id == 'todo') _todoFilter = todoDefaultViewNotifier.value;
-        }),
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: isActive
-                ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.2)
-                : Colors.transparent,
-            border: Border.all(
-              color: isActive
-                  ? Theme.of(context).colorScheme.primary
-                  : Colors.transparent,
-            ),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 14,
+    return Expanded(
+      child: Tooltip(
+        message: label,
+        child: Focus(
+          canRequestFocus: false,
+          child: InkWell(
+            onTap: () => setState(() {
+              _subTab = id;
+              if (id == 'todo') _todoFilter = todoDefaultViewNotifier.value;
+            }),
+            borderRadius: BorderRadius.circular(10),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.center,
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 0 : 3,
+                vertical: 8,
+              ),
+              decoration: BoxDecoration(
                 color: isActive
-                    ? Theme.of(context).colorScheme.primary
-                    : textColor.withValues(alpha: 0.6),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
+                    ? primaryColor.withValues(alpha: 0.18)
+                    : Colors.transparent,
+                border: Border.all(
                   color: isActive
-                      ? Theme.of(context).colorScheme.primary
-                      : textColor.withValues(alpha: 0.7),
+                      ? primaryColor.withValues(alpha: 0.65)
+                      : Colors.transparent,
                 ),
+                borderRadius: BorderRadius.circular(9),
               ),
-            ],
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: compact ? 16 : 13,
+                    color: isActive
+                        ? primaryColor
+                        : textColor.withValues(alpha: 0.65),
+                  ),
+                  if (!compact) ...[
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: isActive
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: isActive
+                              ? primaryColor
+                              : textColor.withValues(alpha: 0.72),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildNotesView(Color cardBg, Color cardBorder, Color textColor) {
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Your Notes',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: textColor.withValues(alpha: 0.6),
+              ),
+            ),
+            IconButton(
+              icon: Icon(
+                Icons.add_circle_outline,
+                color: primaryColor,
+                size: 20,
+              ),
+              onPressed: () => _showAddEditNoteDialog(),
+              tooltip: 'Add Note',
+            ),
+          ],
+        ),
+        Expanded(
+          child: widget.notes.isEmpty
+              ? Center(
+                  child: Text(
+                    'No notes yet.\nClick + to add a note.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: textColor.withValues(alpha: 0.5),
+                      fontSize: 13,
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  itemCount: widget.notes.length,
+                  itemBuilder: (context, index) {
+                    final note = widget.notes[index];
+                    return Card(
+                      color: cardBg,
+                      shape: RoundedRectangleBorder(
+                        side: BorderSide(color: cardBorder),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: ListTile(
+                        onTap: () => _showNoteOverview(note),
+                        title: Text(
+                          note.title.isEmpty ? 'Untitled note' : note.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: textColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: note.content.isEmpty
+                            ? null
+                            : Text(
+                                note.content,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: textColor.withValues(alpha: 0.7),
+                                ),
+                              ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Turn into event',
+                              icon: const Icon(
+                                Icons.event_available_outlined,
+                                size: 18,
+                              ),
+                              onPressed: () =>
+                                  _showAddEditTodoDialog(null, note),
+                            ),
+                            IconButton(
+                              tooltip: 'Edit note',
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              onPressed: () => _showAddEditNoteDialog(note),
+                            ),
+                            IconButton(
+                              tooltip: 'Delete note',
+                              color: Colors.redAccent,
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                              ),
+                              onPressed: () => _deleteNote(note),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 
@@ -847,22 +1143,56 @@ class _ClockViewState extends State<ClockView> {
 
     return Column(
       children: [
-        // Sub-tabs header: Alarms | Stopwatch | Timer | To-Do
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _buildSubTabButton('alarms', 'Alarms', Icons.alarm),
-            const SizedBox(width: 6),
-            _buildSubTabButton('stopwatch', 'Stopwatch', Icons.timer_outlined),
-            const SizedBox(width: 6),
-            _buildSubTabButton(
-              'timer',
-              'Timer',
-              Icons.hourglass_bottom_rounded,
-            ),
-            const SizedBox(width: 6),
-            _buildSubTabButton('todo', 'To-Do', Icons.event_note_rounded),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 430;
+            return Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: cardBg,
+                border: Border.all(color: cardBorder),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Row(
+                children: [
+                  _buildSubTabButton(
+                    'alarms',
+                    'Alarms',
+                    Icons.alarm_rounded,
+                    compact: compact,
+                  ),
+                  const SizedBox(width: 3),
+                  _buildSubTabButton(
+                    'stopwatch',
+                    'Stopwatch',
+                    Icons.timer_outlined,
+                    compact: compact,
+                  ),
+                  const SizedBox(width: 3),
+                  _buildSubTabButton(
+                    'timer',
+                    'Timer',
+                    Icons.hourglass_bottom_rounded,
+                    compact: compact,
+                  ),
+                  const SizedBox(width: 3),
+                  _buildSubTabButton(
+                    'todo',
+                    'To-Do',
+                    Icons.event_note_rounded,
+                    compact: compact,
+                  ),
+                  const SizedBox(width: 3),
+                  _buildSubTabButton(
+                    'notes',
+                    'Notes',
+                    Icons.note_alt_outlined,
+                    compact: compact,
+                  ),
+                ],
+              ),
+            );
+          },
         ),
         const SizedBox(height: 12),
 
@@ -874,7 +1204,9 @@ class _ClockViewState extends State<ClockView> {
               ? _buildStopwatchView(cardBg, cardBorder, textColor)
               : _subTab == 'timer'
               ? _buildTimerView(cardBg, cardBorder, textColor)
-              : _buildTodoView(cardBg, cardBorder, textColor),
+              : _subTab == 'todo'
+              ? _buildTodoView(cardBg, cardBorder, textColor)
+              : _buildNotesView(cardBg, cardBorder, textColor),
         ),
       ],
     );

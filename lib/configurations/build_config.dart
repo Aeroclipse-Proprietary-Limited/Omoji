@@ -10,7 +10,7 @@ const bool isEmojiSelectionUnlocked = bool.fromEnvironment(
   defaultValue: isDeveloperBuild,
 );
 
-const String omojiVersion = '1.2.6';
+const String omojiVersion = '1.2.8';
 const String fullVersionUrl =
     'https://github.com/Aeroclipse-Proprietary-Limited/Omoji/releases';
 const String registrationUrl = 'https://aeroclipse-bw.web.app/#editions';

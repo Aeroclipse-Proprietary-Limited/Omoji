@@ -18,6 +18,11 @@ class ClipboardChatView extends StatefulWidget {
   final VoidCallback onExport;
   final Future<void> Function()? onOpenSettings;
   final ChatApiService? initialChatApi;
+  final ValueChanged<String>? onDraftChanged;
+  final Rect? inputTransitionStartRect;
+  final Duration inputTransitionDuration;
+  final GlobalKey? composerKey;
+  final bool animationsEnabled;
   final ValueChanged<bool> onAttachmentPickerChanged;
   final VoidCallback onPurchaseLicense;
 
@@ -29,6 +34,11 @@ class ClipboardChatView extends StatefulWidget {
     required this.onExport,
     this.onOpenSettings,
     this.initialChatApi,
+    this.onDraftChanged,
+    this.inputTransitionStartRect,
+    this.inputTransitionDuration = const Duration(milliseconds: 620),
+    this.composerKey,
+    this.animationsEnabled = true,
     required this.onAttachmentPickerChanged,
     required this.onPurchaseLicense,
   });
@@ -37,11 +47,17 @@ class ClipboardChatView extends StatefulWidget {
   State<ClipboardChatView> createState() => _ClipboardChatViewState();
 }
 
-class _ClipboardChatViewState extends State<ClipboardChatView> {
+class _ClipboardChatViewState extends State<ClipboardChatView>
+    with SingleTickerProviderStateMixin {
   static const _messageDoubleTapTimeout = Duration(milliseconds: 300);
 
   late final TextEditingController _promptController;
   late final FocusNode _promptFocusNode;
+  late final AnimationController _inputTransitionController;
+  late final GlobalKey _composerKey;
+  Offset _inputTransitionStartOffset = Offset.zero;
+  double _inputTransitionStartScaleX = 1;
+  double _inputTransitionStartScaleY = 1;
   final List<QuantumAttachment> _attachments = [];
   bool _isAttachmentMenuHovered = false;
   Timer? _messageTapTimer;
@@ -59,8 +75,36 @@ class _ClipboardChatViewState extends State<ClipboardChatView> {
     super.initState();
     _promptController = TextEditingController(text: widget.initialPrompt);
     _promptFocusNode = FocusNode(onKeyEvent: _handlePromptKeyEvent);
+    _composerKey = widget.composerKey ?? GlobalKey();
+    _inputTransitionController = AnimationController(
+      vsync: this,
+      duration: widget.inputTransitionDuration,
+    );
+    if (widget.inputTransitionStartRect != null && widget.animationsEnabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _animateComposerFromSearchField();
+      });
+    } else {
+      _inputTransitionController.value = 1;
+    }
     _chatApi = widget.initialChatApi ?? ChatApiService.unconfigured();
     if (widget.initialChatApi == null) _loadChatApi();
+  }
+
+  @override
+  void didUpdateWidget(covariant ClipboardChatView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.inputTransitionDuration != widget.inputTransitionDuration) {
+      _inputTransitionController.duration = widget.inputTransitionDuration;
+    }
+    if (oldWidget.animationsEnabled && !widget.animationsEnabled) {
+      _inputTransitionController
+        ..stop()
+        ..value = 1;
+      _inputTransitionStartOffset = Offset.zero;
+      _inputTransitionStartScaleX = 1;
+      _inputTransitionStartScaleY = 1;
+    }
   }
 
   Future<void> _loadChatApi() async {
@@ -159,9 +203,65 @@ class _ClipboardChatViewState extends State<ClipboardChatView> {
   @override
   void dispose() {
     _messageTapTimer?.cancel();
+    _inputTransitionController.dispose();
     _promptController.dispose();
     _promptFocusNode.dispose();
     super.dispose();
+  }
+
+  void _animateComposerFromSearchField() {
+    if (!mounted) return;
+    final renderObject = _composerKey.currentContext?.findRenderObject();
+    final sourceRect = widget.inputTransitionStartRect;
+    if (renderObject is! RenderBox ||
+        !renderObject.hasSize ||
+        sourceRect == null) {
+      _inputTransitionController.value = 1;
+      return;
+    }
+
+    final targetOrigin = renderObject.localToGlobal(Offset.zero);
+    _inputTransitionStartOffset = sourceRect.topLeft - targetOrigin;
+    _inputTransitionStartScaleX = sourceRect.width / renderObject.size.width;
+    _inputTransitionStartScaleY = sourceRect.height / renderObject.size.height;
+    setState(() {});
+    _inputTransitionController.forward();
+  }
+
+  Widget _buildInputTransition(Widget child) {
+    if (widget.inputTransitionStartRect == null || !widget.animationsEnabled) {
+      return child;
+    }
+
+    return AnimatedBuilder(
+      animation: _inputTransitionController,
+      child: child,
+      builder: (context, child) {
+        final progress = Curves.easeInOutCubic.transform(
+          _inputTransitionController.value,
+        );
+        final offset = Offset.lerp(
+          _inputTransitionStartOffset,
+          Offset.zero,
+          progress,
+        )!;
+        final scaleX =
+            _inputTransitionStartScaleX +
+            (1 - _inputTransitionStartScaleX) * progress;
+        final scaleY =
+            _inputTransitionStartScaleY +
+            (1 - _inputTransitionStartScaleY) * progress;
+        return Transform.translate(
+          offset: offset,
+          child: Transform.scale(
+            scaleX: scaleX,
+            scaleY: scaleY,
+            alignment: Alignment.topLeft,
+            child: child,
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _pickFile() async {
@@ -250,6 +350,7 @@ class _ClipboardChatViewState extends State<ClipboardChatView> {
       _draftBeforeEditingMessage = null;
       _isSending = true;
     });
+    widget.onDraftChanged?.call('');
 
     try {
       final reply = await _chatApi.sendMessage(
@@ -293,6 +394,7 @@ class _ClipboardChatViewState extends State<ClipboardChatView> {
       _editingMessageIndex = null;
       _draftBeforeEditingMessage = null;
     });
+    widget.onDraftChanged?.call('');
   }
 
   void _handleMessageTap(int index) {
@@ -400,6 +502,7 @@ class _ClipboardChatViewState extends State<ClipboardChatView> {
         selection: TextSelection.collapsed(offset: text.length),
       );
     });
+    widget.onDraftChanged?.call(text);
     _promptFocusNode.requestFocus();
   }
 
@@ -413,6 +516,7 @@ class _ClipboardChatViewState extends State<ClipboardChatView> {
         selection: TextSelection.collapsed(offset: draft.length),
       );
     });
+    widget.onDraftChanged?.call(draft);
   }
 
   void _applyEditedMessage(int index, String text) {
@@ -458,6 +562,7 @@ class _ClipboardChatViewState extends State<ClipboardChatView> {
       _alternateConversation = null;
       _isSending = false;
     });
+    widget.onDraftChanged?.call('');
   }
 
   @override
@@ -767,89 +872,95 @@ class _ClipboardChatViewState extends State<ClipboardChatView> {
               ),
             ),
           ),
-        Row(
-          children: [
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.05)
-                      : Colors.black.withValues(alpha: 0.04),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    MouseRegion(
-                      onEnter: (_) =>
-                          setState(() => _isAttachmentMenuHovered = true),
-                      onExit: (_) =>
-                          setState(() => _isAttachmentMenuHovered = false),
-                      child: AnimatedSize(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOut,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: isDeveloperBuild
-                                  ? 'Attach file'
-                                  : 'Purchase a license to attach files',
-                              icon: const Icon(Icons.attach_file_rounded),
-                              onPressed: _pickFile,
-                            ),
-                            if (_isAttachmentMenuHovered) ...[
+        _buildInputTransition(
+          Row(
+            key: _composerKey,
+            children: [
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.05)
+                        : Colors.black.withValues(alpha: 0.04),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      MouseRegion(
+                        onEnter: (_) =>
+                            setState(() => _isAttachmentMenuHovered = true),
+                        onExit: (_) =>
+                            setState(() => _isAttachmentMenuHovered = false),
+                        child: AnimatedSize(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOut,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
                               IconButton(
-                                tooltip: 'Attach photo (not available yet)',
-                                onPressed: () =>
-                                    _showUnavailableAttachment('Camera'),
-                                icon: const Icon(Icons.camera_alt_outlined),
+                                tooltip: isDeveloperBuild
+                                    ? 'Attach file'
+                                    : 'Purchase a license to attach files',
+                                icon: const Icon(Icons.attach_file_rounded),
+                                onPressed: _pickFile,
                               ),
-                              IconButton(
-                                tooltip: 'Record audio (not available yet)',
-                                onPressed: () =>
-                                    _showUnavailableAttachment('Audio'),
-                                icon: const Icon(Icons.mic_none_rounded),
-                              ),
+                              if (_isAttachmentMenuHovered) ...[
+                                IconButton(
+                                  tooltip: 'Attach photo (not available yet)',
+                                  onPressed: () =>
+                                      _showUnavailableAttachment('Camera'),
+                                  icon: const Icon(Icons.camera_alt_outlined),
+                                ),
+                                IconButton(
+                                  tooltip: 'Record audio (not available yet)',
+                                  onPressed: () =>
+                                      _showUnavailableAttachment('Audio'),
+                                  icon: const Icon(Icons.mic_none_rounded),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                    Expanded(
-                      child: TextField(
-                        controller: _promptController,
-                        focusNode: _promptFocusNode,
-                        autofocus: true,
-                        minLines: 1,
-                        maxLines: 3,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => unawaited(_sendMessage()),
-                        onChanged: (_) => setState(() {}),
-                        style: TextStyle(color: textColor, fontSize: 13),
-                        decoration: const InputDecoration(
-                          hintText: 'Ask Omoji...',
-                          isDense: true,
-                          border: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(vertical: 14),
+                      Expanded(
+                        child: TextField(
+                          controller: _promptController,
+                          focusNode: _promptFocusNode,
+                          autofocus: true,
+                          minLines: 1,
+                          maxLines: 3,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => unawaited(_sendMessage()),
+                          onChanged: (value) {
+                            setState(() {});
+                            widget.onDraftChanged?.call(value);
+                          },
+                          style: TextStyle(color: textColor, fontSize: 13),
+                          decoration: const InputDecoration(
+                            hintText: 'Ask Omoji...',
+                            isDense: true,
+                            border: InputBorder.none,
+                            contentPadding: EdgeInsets.symmetric(vertical: 14),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
+                      const SizedBox(width: 8),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            IconButton.filled(
-              onPressed:
-                  !_isSending &&
-                      _promptController.text.trim().isNotEmpty &&
-                      (_chatApi.isCloud || _chatApi.nativeEndpointAvailable)
-                  ? _sendMessage
-                  : null,
-              icon: const Icon(Icons.send_rounded, size: 18),
-            ),
-          ],
+              const SizedBox(width: 8),
+              IconButton.filled(
+                onPressed:
+                    !_isSending &&
+                        _promptController.text.trim().isNotEmpty &&
+                        (_chatApi.isCloud || _chatApi.nativeEndpointAvailable)
+                    ? _sendMessage
+                    : null,
+                icon: const Icon(Icons.send_rounded, size: 18),
+              ),
+            ],
+          ),
         ),
       ],
     );

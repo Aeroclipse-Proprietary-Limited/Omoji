@@ -73,13 +73,41 @@ stop_running_omoji() {
     echo "Omoji is stopped."
 }
 
-stop_running_omoji
-
 if ! command -v flutter >/dev/null 2>&1; then
     if [ -x "${HOME}/Documents/Dev-portal/flutter/bin/flutter" ]; then
         export PATH="${HOME}/Documents/Dev-portal/flutter/bin:${PATH}"
     fi
 fi
+
+check_native_build_dependencies() {
+    local missing=()
+    local tool
+
+    for tool in cmake ninja clang g++ pkg-config; do
+        if ! command -v "${tool}" >/dev/null 2>&1; then
+            missing+=("${tool}")
+        fi
+    done
+    if ! pkg-config --exists gtk+-3.0 x11 xi keybinder-3.0; then
+        missing+=("GTK, X11, XI, or keybinder development files")
+    fi
+
+    if [ "${#missing[@]}" -ne 0 ]; then
+        printf 'Error: missing Linux build dependencies: %s\n' \
+            "$(IFS=', '; echo "${missing[*]}")" >&2
+        echo "Install them with:" >&2
+        echo "  sudo apt install build-essential clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev libkeybinder-3.0-dev" >&2
+        return 1
+    fi
+}
+
+if ! command -v flutter >/dev/null 2>&1; then
+    echo "Error: Flutter is not installed or is not on PATH." >&2
+    exit 1
+fi
+
+check_native_build_dependencies
+stop_running_omoji
 
 echo "Building Omoji Premium Debian package..."
 OMOJI_DEVELOPER_BUILD=true scripts/build_deb.sh

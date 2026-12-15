@@ -9,11 +9,15 @@ import 'package:omoji/cloud/chat/chat_api_service.dart';
 import 'package:omoji/cloud/api/cloud_chat_endpoint.dart';
 import 'package:omoji/models/chat_message.dart';
 import 'package:omoji/models/clipboard_item.dart';
+import 'package:omoji/models/note_item.dart';
 import 'package:omoji/models/todo_item.dart';
 import 'package:omoji/configurations/build_config.dart';
+import 'package:omoji/services/pinned_note_window_service.dart';
 import 'package:omoji/services/update_check_service.dart';
 import 'package:omoji/ui/widgets/clipboard_chat_view.dart';
 import 'package:omoji/ui/widgets/clipboard_view.dart';
+import 'package:omoji/ui/widgets/clock_view.dart';
+import 'package:omoji/ui/widgets/emoji_view.dart';
 import 'package:omoji/ui/widgets/full_version_prompt.dart';
 import 'package:omoji/ui/widgets/tab_switcher.dart';
 import 'package:omoji/ui/widgets/top_bar.dart';
@@ -317,6 +321,77 @@ void main() {
       expect(find.text('Message copied.'), findsOneWidget);
     });
 
+    testWidgets('chat composer travels from search field to bottom', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              height: 700,
+              child: ClipboardChatView(
+                initialPrompt: '',
+                messages: const [],
+                onBack: () {},
+                onExport: () {},
+                inputTransitionStartRect: const Rect.fromLTWH(20, 30, 350, 52),
+                animationsEnabled: true,
+                onAttachmentPickerChanged: (_) {},
+                onPurchaseLicense: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final composer = find.byType(TextField);
+      await tester.pump();
+      final startRect = tester.getRect(composer);
+      await tester.pump(const Duration(milliseconds: 300));
+      final midTransitionRect = tester.getRect(composer);
+      await tester.pumpAndSettle();
+      final endRect = tester.getRect(composer);
+
+      expect(startRect.top, lessThan(100));
+      expect(midTransitionRect.top, greaterThan(startRect.top + 80));
+      expect(midTransitionRect.top, lessThan(endRect.top - 80));
+      expect(endRect.top, greaterThan(startRect.top + 200));
+    });
+
+    testWidgets('turning animations off completes the composer transition', (
+      tester,
+    ) async {
+      var animationsEnabled = true;
+
+      Widget buildChat() {
+        return MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              height: 700,
+              child: ClipboardChatView(
+                initialPrompt: '',
+                messages: const [],
+                onBack: () {},
+                onExport: () {},
+                inputTransitionStartRect: const Rect.fromLTWH(20, 30, 350, 52),
+                animationsEnabled: animationsEnabled,
+                onAttachmentPickerChanged: (_) {},
+                onPurchaseLicense: () {},
+              ),
+            ),
+          ),
+        );
+      }
+
+      await tester.pumpWidget(buildChat());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      animationsEnabled = false;
+      await tester.pumpWidget(buildChat());
+
+      expect(tester.getRect(find.byType(TextField)).top, greaterThan(400));
+    });
+
     testWidgets('long-press menu offers actions appropriate to each message', (
       tester,
     ) async {
@@ -571,12 +646,12 @@ void main() {
       expect(exportRequested, isTrue);
     });
 
-    testWidgets('offers chat when clipboard search has no matches', (
+    testWidgets('offers Omoji the unmatched clipboard query as a prompt', (
       tester,
     ) async {
       final editController = TextEditingController();
       final searchFocusNode = FocusNode();
-      var chatRequested = false;
+      String? requestedPrompt;
       addTearDown(editController.dispose);
       addTearDown(searchFocusNode.dispose);
 
@@ -599,7 +674,7 @@ void main() {
                 onDeleteItem: (_) {},
                 onTogglePrivateMode: (_) {},
                 onClearHistory: () {},
-                onStartChat: () => chatRequested = true,
+                onStartChat: (prompt) => requestedPrompt = prompt,
               ),
             ),
           ),
@@ -607,9 +682,204 @@ void main() {
       );
 
       expect(find.text('No matching items found'), findsOneWidget);
-      await tester.tap(find.text('Chat with Omoji instead'));
-      expect(chatRequested, isTrue);
+      await tester.tap(find.text('Ask/Tell Omoji'));
+      expect(requestedPrompt, 'unmatched query');
     });
+
+    testWidgets('offers Omoji the unmatched emoji query as a prompt', (
+      tester,
+    ) async {
+      String? requestedPrompt;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              height: 500,
+              child: EmojiView(
+                searchQuery: 'no-matching-emoji-query',
+                recentEmojis: const [],
+                onSelectEmoji: (_) {},
+                onStartChat: (prompt) => requestedPrompt = prompt,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('No matching emojis found'), findsOneWidget);
+      await tester.tap(find.text('Ask/Tell Omoji'));
+      expect(requestedPrompt, 'no-matching-emoji-query');
+    });
+
+    testWidgets('clock sub-tabs fit without overflow at narrow widths', (
+      tester,
+    ) async {
+      for (final width in [460.0, 360.0, 240.0]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: width,
+                  height: 700,
+                  child: ClockView(
+                    alarms: const [],
+                    onAlarmsChanged: (_) {},
+                    todos: const [],
+                    onTodosChanged: (_) {},
+                    notes: const [],
+                    onNotesChanged: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: 'width: $width');
+        if (width < 430) {
+          expect(find.byTooltip('Stopwatch'), findsOneWidget);
+        } else {
+          expect(find.text('Stopwatch'), findsOneWidget);
+        }
+      }
+    });
+
+    testWidgets('clock notes are separate from event reminders', (
+      tester,
+    ) async {
+      final note = NoteItem(
+        id: 'note-1',
+        title: 'Packing list',
+        content: 'Keys, wallet, and charger',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              height: 700,
+              child: ClockView(
+                alarms: const [],
+                onAlarmsChanged: (_) {},
+                todos: const [],
+                onTodosChanged: (_) {},
+                notes: [note],
+                onNotesChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Notes'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Packing list'), findsOneWidget);
+      expect(find.text('Keys, wallet, and charger'), findsOneWidget);
+      expect(find.text('To-Do'), findsOneWidget);
+      expect(find.byTooltip('Pin note'), findsNothing);
+      expect(find.byTooltip('Turn into event'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Turn into event'));
+      await tester.pumpAndSettle();
+      final eventFields = tester.widgetList<TextField>(find.byType(TextField));
+      expect(eventFields.first.controller?.text, 'Packing list');
+      expect(eventFields.last.controller?.text, 'Keys, wallet, and charger');
+    });
+
+    testWidgets('tapping a note opens its full contents in an app dialog', (
+      tester,
+    ) async {
+      const content =
+          'First line of the note. Second line with more detail. '
+          'Third line, followed by extra text that would be clipped in the list '
+          'preview but should remain available in the details window.';
+      final note = NoteItem(
+        id: 'note-details',
+        title: 'A longer note',
+        content: content,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              height: 700,
+              child: ClockView(
+                alarms: const [],
+                onAlarmsChanged: (_) {},
+                todos: const [],
+                onTodosChanged: (_) {},
+                notes: [note],
+                onNotesChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Notes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('A longer note'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('A longer note'), findsNWidgets(2));
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is SelectableText && widget.data == content,
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Close'), findsOneWidget);
+    });
+
+    testWidgets(
+      'chat draft survives leaving chat and clears for a new session',
+      (tester) async {
+        final messages = <ChatMessage>[];
+        var savedDraft = '';
+
+        Widget buildChat({required String initialPrompt}) {
+          return MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                height: 700,
+                child: ClipboardChatView(
+                  initialPrompt: initialPrompt,
+                  messages: messages,
+                  onBack: () {},
+                  onExport: () {},
+                  onDraftChanged: (draft) => savedDraft = draft,
+                  onAttachmentPickerChanged: (_) {},
+                  onPurchaseLicense: () {},
+                ),
+              ),
+            ),
+          );
+        }
+
+        await tester.pumpWidget(buildChat(initialPrompt: ''));
+        await tester.enterText(find.byType(TextField), 'Keep this in chat');
+        expect(savedDraft, 'Keep this in chat');
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(buildChat(initialPrompt: savedDraft));
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          'Keep this in chat',
+        );
+
+        await tester.tap(find.byIcon(Icons.add_comment_outlined));
+        await tester.pump();
+        expect(savedDraft, isEmpty);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          isEmpty,
+        );
+      },
+    );
   });
 
   group('Premium prompt', () {
@@ -745,6 +1015,55 @@ void main() {
         expect(emojiTabColor, activeColor);
       },
     );
+  });
+
+  group('Pinned note storage', () {
+    test('recognizes the pinned-window startup payload', () {
+      final arguments = PinnedNoteWindowService.decodeWindowArguments(
+        '{"type":"pinned_note","parentWindowId":"main","alwaysOnTop":false,"note":{"id":"note-1"}}',
+      );
+
+      expect(arguments?['parentWindowId'], 'main');
+      expect(arguments?['alwaysOnTop'], isFalse);
+      expect(
+        PinnedNoteWindowService.decodeWindowArguments('{"type":"other"}'),
+        isNull,
+      );
+    });
+
+    test('preserves pin state when notes are serialized', () {
+      final note = NoteItem(
+        id: 'note-1',
+        title: 'Packing list',
+        content: 'Keys and wallet',
+        isPinned: true,
+        isAlwaysOnTop: true,
+        createdAt: DateTime(2026, 11, 14),
+        updatedAt: DateTime(2026, 11, 15),
+      );
+
+      final restored = NoteItem.fromJson(note.toJson());
+
+      expect(restored.id, note.id);
+      expect(restored.title, note.title);
+      expect(restored.content, note.content);
+      expect(restored.isPinned, isTrue);
+      expect(restored.isAlwaysOnTop, isTrue);
+      expect(restored.createdAt, note.createdAt);
+      expect(restored.updatedAt, note.updatedAt);
+    });
+
+    test('always-on-top defaults off for existing note payloads', () {
+      final restored = NoteItem.fromJson({
+        'id': 'note-legacy',
+        'title': 'Legacy note',
+        'content': 'Old note data',
+        'isPinned': true,
+      });
+
+      expect(restored.isPinned, isTrue);
+      expect(restored.isAlwaysOnTop, isFalse);
+    });
   });
 
   group('Todo completion status', () {

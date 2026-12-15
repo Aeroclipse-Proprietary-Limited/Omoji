@@ -52,6 +52,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int? _superAgentModelCooldownUntilMs;
   bool _animationsEnabled = true;
   bool _runAtLogin = true;
+  bool _pinnedNotesAlwaysOnTop = false;
   bool _hasUnsavedChanges = false;
 
   @override
@@ -137,6 +138,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           settings['superAgentModelCooldownUntilMs'] as int?;
       _animationsEnabled = settings['animationsEnabled'] as bool? ?? true;
       _runAtLogin = settings['runAtLogin'] as bool? ?? true;
+      _pinnedNotesAlwaysOnTop =
+          settings['pinnedNotesAlwaysOnTop'] as bool? ?? false;
 
       final themeName = settings['theme'] as String?;
       if (themeName == 'light') themeNotifier.value = ThemeMode.light;
@@ -400,12 +403,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _superAgentModelCooldownUntilMs = null;
       _animationsEnabled = true;
       _runAtLogin = true;
+      _pinnedNotesAlwaysOnTop = false;
       themeNotifier.value = ThemeMode.system;
       accentColorNotifier.value = const Color(0xFFB91C1C);
       accentBackgroundIntensityNotifier.value = 0.0;
       _hasUnsavedChanges = false;
     });
     AppSettings.animationsEnabledNotifier.value = true;
+    AppSettings.isResetting = true;
+    AppSettings.pinnedNotesAlwaysOnTopNotifier.value = false;
+    AppSettings.isResetting = false;
     await StartupService.setEnabled(true);
 
     if (mounted) {
@@ -495,6 +502,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           : _superAgentRequestyModelController.text.trim(),
       animationsEnabled: _animationsEnabled,
       runAtLogin: _runAtLogin,
+      pinnedNotesAlwaysOnTop: _pinnedNotesAlwaysOnTop,
       primaryTrigger: primary,
       secondaryTrigger: secondary,
       audioLoopIntervalSeconds: _audioLoopIntervalSeconds,
@@ -1458,9 +1466,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                             const SizedBox(height: 24),
 
-                            // Section: Auto-Paste
+                            // Section: App behavior
                             Text(
-                              'Pasting & Clipboard Behavior',
+                              'App Behavior',
                               style: TextStyle(
                                 color: subtitleColor,
                                 fontSize: 13,
@@ -1523,6 +1531,55 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         onChanged: (val) {
                                           setState(() {
                                             _autoPaste = val;
+                                            _hasUnsavedChanges = true;
+                                          });
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                  Divider(color: cardBorderColor, height: 16),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.login_rounded,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                        size: 22,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Run at login',
+                                              style: TextStyle(
+                                                color: textColor,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'Start Omoji automatically when you sign in',
+                                              style: TextStyle(
+                                                color: subtitleColor,
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Switch(
+                                        value: _runAtLogin,
+                                        activeThumbColor: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                        onChanged: (value) {
+                                          setState(() {
+                                            _runAtLogin = value;
                                             _hasUnsavedChanges = true;
                                           });
                                         },
@@ -2382,54 +2439,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                             ),
 
-                            const SizedBox(height: 24),
-
-                            // Section: Startup
-                            Text(
-                              'Startup',
-                              style: TextStyle(
-                                color: subtitleColor,
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: cardBg,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: cardBorderColor),
-                              ),
-                              child: CheckboxListTile(
-                                value: _runAtLogin,
-                                activeColor: Theme.of(context)
-                                    .colorScheme
-                                    .primary,
-                                title: Text(
-                                  'Run at login',
-                                  style: TextStyle(
-                                    color: textColor,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  'Start Omoji automatically when you sign in to your computer.',
-                                  style: TextStyle(
-                                    color: subtitleColor,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                                onChanged: (value) {
-                                  if (value == null) return;
-                                  setState(() {
-                                    _runAtLogin = value;
-                                    _hasUnsavedChanges = true;
-                                  });
-                                },
-                              ),
-                            ),
                             const SizedBox(height: 24),
 
                             // Section: Account access

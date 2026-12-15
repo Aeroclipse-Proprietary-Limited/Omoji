@@ -80,6 +80,25 @@ careerForm.addEventListener("submit", (event) => {
 const revealElements = document.querySelectorAll(".reveal");
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+let progressFrame = 0;
+const updateScrollProgress = () => {
+  if (progressFrame) return;
+  progressFrame = requestAnimationFrame(() => {
+    const scrollableHeight =
+      document.documentElement.scrollHeight - window.innerHeight;
+    const progress = scrollableHeight > 0 ? window.scrollY / scrollableHeight : 0;
+    document.documentElement.style.setProperty(
+      "--scroll-progress",
+      String(Math.min(1, Math.max(0, progress)))
+    );
+    progressFrame = 0;
+  });
+};
+
+updateScrollProgress();
+window.addEventListener("scroll", updateScrollProgress, { passive: true });
+window.addEventListener("resize", updateScrollProgress, { passive: true });
+
 if (reduceMotion || !("IntersectionObserver" in window)) {
   revealElements.forEach((element) => element.classList.add("is-visible"));
 } else {

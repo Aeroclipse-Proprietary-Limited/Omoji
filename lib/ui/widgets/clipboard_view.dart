@@ -17,7 +17,7 @@ class ClipboardView extends StatelessWidget {
   final ValueChanged<ClipboardItem> onDeleteItem;
   final ValueChanged<bool> onTogglePrivateMode;
   final VoidCallback onClearHistory;
-  final VoidCallback? onStartChat;
+  final ValueChanged<String>? onStartChat;
 
   const ClipboardView({
     super.key,
@@ -168,9 +168,9 @@ class ClipboardView extends StatelessWidget {
         if (items.isEmpty && searchQuery.isNotEmpty && onStartChat != null) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: onStartChat,
+            onPressed: () => onStartChat?.call(searchQuery),
             icon: const Icon(Icons.auto_awesome_rounded, size: 17),
-            label: const Text('Chat with Omoji instead'),
+            label: const Text('Ask/Tell Omoji'),
           ),
         ],
         const SizedBox(height: 12),

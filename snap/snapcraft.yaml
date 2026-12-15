@@ -1,7 +1,7 @@
 name: omoji
 title: Omoji
 base: core24
-version: '1.2.6'
+version: '1.2.8'
 summary: Emoji picker, clipboard history, timers and to-dos in a glass panel
 
 description: |

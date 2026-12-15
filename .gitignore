@@ -44,6 +44,7 @@ lib/ai/training/training data
 System python environment
 lib/ai/training/model_results/
 venv
+lib/ai/transformer/gemma-4-transformers-gemma-4-12b-v2.tar.gz
 
 # Symbolication related
 app.*.symbols
@@ -70,3 +71,4 @@ scripts/install_user.sh
 
 # Widget Preview related
 .widget_preview/
+/builddir/

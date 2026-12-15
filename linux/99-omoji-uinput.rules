@@ -1,0 +1,2 @@
+# Give only the active desktop session access to virtual input injection.
+KERNEL=="uinput", TAG+="uaccess"

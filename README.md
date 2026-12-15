@@ -18,6 +18,26 @@ sudo apt install ./omoji_1.2.5_amd64.deb
 sudo dnf install ./omoji-1.2.5-1.x86_64.rpm
 ```
 
+### Wayland auto-paste
+
+Wayland restricts apps from sending keyboard input to other apps. On Ubuntu,
+Omoji can use `ydotool` when its user service has access to `/dev/uinput`;
+compositors that support virtual-keyboard clients may also work with `wtype`.
+To opt into uinput-based auto-paste on a Debian package installation:
+
+```bash
+sudo apt install ydotool
+sudo install -D -m 0644 /usr/share/omoji/99-omoji-uinput.rules /etc/udev/rules.d/99-omoji-uinput.rules
+sudo udevadm control --reload-rules
+sudo udevadm trigger --action=change --sysname-match=uinput
+systemctl --user enable --now ydotool.service
+```
+
+The udev rule grants the active desktop user's processes permission to create
+virtual keyboard events. Only enable it if you are comfortable with that
+capability. Selected text remains on the clipboard if no supported input
+backend is available.
+
 ---
 
 ## What's Inside

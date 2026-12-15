@@ -5,12 +5,15 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:omoji/services/app_startup_service.dart';
 import 'package:omoji/ui/screens/home_screen.dart';
 import 'package:omoji/configurations/app_settings.dart';
 import 'package:omoji/services/startup_service.dart';
 import 'package:omoji/services/stopwatch_service.dart';
 import 'package:omoji/services/timer_service.dart';
 import 'package:omoji/services/update_check_service.dart';
+import 'package:omoji/services/logger_service.dart';
+import 'package:omoji/ui/widgets/app_boot_screen.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:omoji/services/tray_service.dart';
 
@@ -23,26 +26,31 @@ final ValueNotifier<double> accentBackgroundIntensityNotifier = ValueNotifier(
 );
 final ValueNotifier<String> dateFormatNotifier = ValueNotifier('dd/mm/yyyy');
 final ValueNotifier<String> todoDefaultViewNotifier = ValueNotifier('upcoming');
-final ValueNotifier<void> omojiSummonedNotifier = ValueNotifier(null);
+final ValueNotifier<Object?> omojiSummonedNotifier = ValueNotifier(null);
 final ValueNotifier<int> trayPrivateModeRequestNotifier = ValueNotifier(0);
 final ValueNotifier<int> trayChatRequestNotifier = ValueNotifier(0);
 final ValueNotifier<bool> trayPrivateModeNotifier = ValueNotifier(false);
 final ValueNotifier<bool> traySuperAgentsNotifier = ValueNotifier(false);
+final AppStartupService appStartupService = AppStartupService();
 bool _startInBackground = false;
 
 Future<void> showOmojiWindow() async {
+  await appStartupService.startupSettled;
+  if (!appStartupService.state.value.isReady) return;
   try {
-    const MethodChannel('com.aeroclipse.omoji/window')
-        .invokeMethod('setAcceptFocus', true);
-  } catch (_) {}
+    await const MethodChannel('com.aeroclipse.omoji/window')
+        .invokeMethod<void>('restoreMainWindow');
+  } catch (error) {
+    debugPrint('Could not reset native window state before summoning: $error');
+  }
   if (await windowManager.isMinimized()) await windowManager.restore();
   await windowManager.setOpacity(1.0);
   await windowManager.setSize(const Size(460, 600));
-  await windowManager.setSkipTaskbar(false);
+  await windowManager.setSkipTaskbar(true);
   await windowManager.center();
   await windowManager.show();
   await windowManager.focus();
-  omojiSummonedNotifier.value = null;
+  omojiSummonedNotifier.value = Object();
 }
 
 Color applyAccentBackgroundEffect(Color background) {
@@ -77,71 +85,31 @@ void main(List<String> args) async {
 
   await windowManager.ensureInitialized();
 
-  final settings = await AppSettings.loadSettings();
-  AppSettings.animationsEnabledNotifier.value =
-      settings['animationsEnabled'] as bool? ?? true;
-  trayPrivateModeNotifier.value = settings['privateMode'] as bool? ?? false;
-  traySuperAgentsNotifier.value =
-      settings['superAgentsEnabled'] as bool? ?? false;
-  try {
-    await StartupService.setEnabled(settings['runAtLogin'] as bool? ?? true);
-  } catch (error) {
-    debugPrint('Could not update login startup: $error');
-  }
-  await TimerService.init();
-  await StopwatchService.init();
-
-  ThemeMode initialTheme = ThemeMode.system;
-  final themeName = settings['theme'] as String?;
-  if (themeName == 'light') initialTheme = ThemeMode.light;
-  if (themeName == 'dark') initialTheme = ThemeMode.dark;
-  if (themeName == 'system') initialTheme = ThemeMode.system;
-
-  themeNotifier.value = initialTheme;
-
-  final accentVal = settings['accentColor'] as int?;
-  if (accentVal != null) {
-    accentColorNotifier.value = Color(accentVal);
-  }
-  accentBackgroundIntensityNotifier.value =
-      (settings['accentBackgroundIntensity'] as num?)?.toDouble() ??
-      ((settings['accentBackgroundEffects'] as bool? ?? false) ? 0.35 : 0.0);
-
-  final dateFormatVal = settings['dateFormat'] as String?;
-  if (dateFormatVal != null && dateFormatVal.isNotEmpty) {
-    dateFormatNotifier.value = dateFormatVal;
-  }
-
-  final todoDefaultViewVal = settings['todoDefaultView'] as String?;
-  const validTodoViews = {'all', 'upcoming', 'missed', 'delayed', 'completed'};
-  if (todoDefaultViewVal != null &&
-      validTodoViews.contains(todoDefaultViewVal)) {
-    todoDefaultViewNotifier.value = todoDefaultViewVal;
-  }
-
   const windowOptions = WindowOptions(
     size: Size(460, 600),
     center: true,
     backgroundColor: Colors.transparent,
-    skipTaskbar: false,
+    skipTaskbar: true,
     titleBarStyle: TitleBarStyle.hidden,
   );
 
-  windowManager.waitUntilReadyToShow(windowOptions, () async {
-    try {
-      await windowManager.setIcon('lib/assets/imgs/App logo (dark).png');
-    } catch (_) {}
-    await windowManager.setPreventClose(true);
-    if (_startInBackground) {
-      await windowManager.hide();
-    } else {
-      await windowManager.show();
-      await windowManager.focus();
-    }
-  });
+  unawaited(
+    windowManager.waitUntilReadyToShow(windowOptions, () async {
+      try {
+        await windowManager.setIcon('lib/assets/imgs/App logo (dark).png');
+      } catch (_) {}
+      await windowManager.setPreventClose(true);
+      if (_startInBackground) {
+        await windowManager.hide();
+      } else {
+        await windowManager.setOpacity(1.0);
+        await windowManager.show();
+        await windowManager.focus();
+      }
+    }),
+  );
 
   runApp(const OmojiApp());
-  unawaited(UpdateCheckService.checkIfDue());
 }
 
 class OmojiApp extends StatefulWidget {
@@ -155,7 +123,7 @@ class _OmojiAppState extends State<OmojiApp> {
   @override
   void initState() {
     super.initState();
-    TrayService.initialize(
+    final trayAvailable = TrayService.initialize(
       onShow: showOmojiWindow,
       onPrivateMode: () => trayPrivateModeRequestNotifier.value++,
       onChat: () => trayChatRequestNotifier.value++,
@@ -166,8 +134,97 @@ class _OmojiAppState extends State<OmojiApp> {
       privateModeEnabled: trayPrivateModeNotifier.value,
       superAgentsEnabled: traySuperAgentsNotifier.value,
     );
+    if (!trayAvailable) {
+      // Omoji is a tray service; without a tray there is no supported way to
+      // summon or manage it reliably.
+      unawaited(TrayService.dispose());
+      exit(0);
+    }
     trayPrivateModeNotifier.addListener(_updateTrayPrivateMode);
     traySuperAgentsNotifier.addListener(_updateTraySuperAgents);
+    unawaited(_initializeApplication());
+  }
+
+  Future<void> _initializeApplication() async {
+    try {
+      appStartupService.update(
+        AppStartupPhase.loadingSettings,
+        0.18,
+        'Loading your settings',
+      );
+      final settings = await AppSettings.loadSettings();
+      AppSettings.animationsEnabledNotifier.value =
+          settings['animationsEnabled'] as bool? ?? true;
+      AppSettings.pinnedNotesAlwaysOnTopNotifier.value =
+          settings['pinnedNotesAlwaysOnTop'] as bool? ?? false;
+      trayPrivateModeNotifier.value = settings['privateMode'] as bool? ?? false;
+      traySuperAgentsNotifier.value =
+          settings['superAgentsEnabled'] as bool? ?? false;
+
+      final themeName = settings['theme'] as String?;
+      themeNotifier.value = switch (themeName) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      };
+      final accentVal = settings['accentColor'] as int?;
+      if (accentVal != null) accentColorNotifier.value = Color(accentVal);
+      accentBackgroundIntensityNotifier.value =
+          (settings['accentBackgroundIntensity'] as num?)?.toDouble() ??
+          ((settings['accentBackgroundEffects'] as bool? ?? false)
+              ? 0.35
+              : 0.0);
+
+      final dateFormat = settings['dateFormat'] as String?;
+      if (dateFormat != null && dateFormat.isNotEmpty) {
+        dateFormatNotifier.value = dateFormat;
+      }
+      const validTodoViews = {
+        'all',
+        'upcoming',
+        'missed',
+        'delayed',
+        'completed',
+      };
+      final todoDefaultView = settings['todoDefaultView'] as String?;
+      if (todoDefaultView != null && validTodoViews.contains(todoDefaultView)) {
+        todoDefaultViewNotifier.value = todoDefaultView;
+      }
+      try {
+        await StartupService.setEnabled(
+          settings['runAtLogin'] as bool? ?? true,
+        );
+      } catch (error) {
+        debugPrint('Could not update login startup: $error');
+      }
+
+      appStartupService.update(
+        AppStartupPhase.restoringTools,
+        0.48,
+        'Restoring timers and reminders',
+      );
+      await TimerService.init();
+      await StopwatchService.init();
+
+      appStartupService.update(
+        AppStartupPhase.preparingWorkspace,
+        0.76,
+        'Preparing your clipboard and shortcuts',
+      );
+      await appStartupService.workspaceReady.timeout(
+        const Duration(seconds: 45),
+        onTimeout: () => throw TimeoutException(
+          'Workspace initialization did not finish within 45 seconds.',
+        ),
+      );
+      if (appStartupService.state.value.hasFailed) return;
+
+      appStartupService.markReady();
+      unawaited(UpdateCheckService.checkIfDue());
+    } catch (error, stackTrace) {
+      await LoggerService.error('Omoji startup failed', error, stackTrace);
+      appStartupService.markFailed(error);
+    }
   }
 
   void _updateTrayPrivateMode() =>
@@ -195,6 +252,18 @@ class _OmojiAppState extends State<OmojiApp> {
               title: 'Omoji',
               debugShowCheckedModeBanner: false,
               themeMode: currentTheme,
+              builder: (context, child) =>
+                  ValueListenableBuilder<AppStartupState>(
+                    valueListenable: appStartupService.state,
+                    builder: (context, startupState, _) => Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (child != null) child,
+                        if (!startupState.isReady)
+                          AppBootScreen(status: startupState),
+                      ],
+                    ),
+                  ),
               theme: ThemeData.light().copyWith(
                 colorScheme: ColorScheme.fromSeed(
                   seedColor: accentColor,

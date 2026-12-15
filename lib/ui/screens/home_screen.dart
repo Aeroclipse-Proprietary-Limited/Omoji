@@ -13,13 +13,15 @@ import 'package:omoji/main.dart';
 import 'package:omoji/models/alarm_item.dart';
 import 'package:omoji/models/chat_message.dart';
 import 'package:omoji/models/clipboard_item.dart';
+import 'package:omoji/models/note_item.dart';
 import 'package:omoji/models/todo_item.dart';
 import 'package:omoji/services/alarm_service.dart';
 import 'package:omoji/configurations/app_settings.dart';
 import 'package:omoji/services/emoji_prediction_service.dart';
 import 'package:omoji/services/hotkey_service.dart';
 import 'package:omoji/services/logger_service.dart';
-import 'package:omoji/services/paste_service.dart';
+import 'package:omoji/services/auto_paste_service.dart';
+import 'package:omoji/services/tray_service.dart';
 import 'package:omoji/services/timer_service.dart';
 import 'package:omoji/ui/screens/settings_screen.dart';
 import 'package:omoji/ui/widgets/clipboard_chat_view.dart';
@@ -39,17 +41,40 @@ class OmojiHomeScreen extends StatefulWidget {
   State<OmojiHomeScreen> createState() => _OmojiHomeScreenState();
 }
 
-class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
+class _VerticalWipeClipper extends CustomClipper<Rect> {
+  const _VerticalWipeClipper(this.animation) : super(reclip: animation);
+
+  final Animation<double> animation;
+
+  @override
+  Rect getClip(Size size) {
+    return Rect.fromLTWH(0, 0, size.width, size.height * animation.value);
+  }
+
+  @override
+  bool shouldReclip(_VerticalWipeClipper oldClipper) =>
+      oldClipper.animation != animation;
+}
+
+class _OmojiHomeScreenState extends State<OmojiHomeScreen>
+    with WindowListener, SingleTickerProviderStateMixin {
   static const MethodChannel _windowChannel = MethodChannel(
     'com.aeroclipse.omoji/window',
   );
   static const Duration _contentTransitionDuration = Duration(
     milliseconds: 150,
   );
+  static const Duration _chatTransitionDuration = Duration(milliseconds: 620);
 
   final TextEditingController _searchController = TextEditingController();
+  final GlobalKey _searchInputKey = GlobalKey();
+  final GlobalKey _chatComposerKey = GlobalKey();
   late final FocusNode _focusNode;
   final FocusNode _keyboardFocusNode = FocusNode();
+  late final AnimationController _searchInputTransitionController;
+  Offset _searchInputTransitionStartOffset = Offset.zero;
+  double _searchInputTransitionStartScaleX = 1;
+  double _searchInputTransitionStartScaleY = 1;
   String _searchQuery = "";
 
   final List<String> _recentEmojis = [];
@@ -58,11 +83,12 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
   bool _ignoreEmojisInClipboard = true;
   bool _superAgentsEnabled = false;
   bool _animationsEnabled = AppSettings.animationsEnabledNotifier.value ?? true;
-  bool _isActivating = AppSettings.animationsEnabledNotifier.value ?? true;
+  bool _isActivating = false;
   bool _wasHidden = false;
   bool _isSummoned = false;
   Timer? _activationTimer;
   Timer? _summonTimer;
+  Timer? _chatTransitionTimer;
 
   int get _animationDurationMs {
     return _animationsEnabled ? 3000 : 0;
@@ -89,15 +115,20 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
   List<ClipboardItem> _clipboardHistory = [];
   List<AlarmItem> _alarms = [];
   List<TodoItem> _todos = [];
+  List<NoteItem> _notes = [];
   String _selectedTab = 'clipboard';
   bool _isChatMode = false;
+  bool _isChatTransitionActive = false;
+  Rect? _chatInputTransitionStartRect;
+  Rect? _searchInputRectBeforeChat;
+  Rect? _searchInputTransitionStartRect;
+  String? _chatDraft;
   String _chatInitialPrompt = '';
   final List<ChatMessage> _chatMessages = [];
   String? _lastClipboardText;
   Timer? _clipboardTimer;
   bool _isCheckingClipboard = false;
   bool _clipboardCheckPending = false;
-  bool _isPastingSelection = false;
   bool _isOpeningAttachmentPicker = false;
   int? _editingIndex;
   final TextEditingController _editController = TextEditingController();
@@ -105,6 +136,11 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
   @override
   void initState() {
     super.initState();
+    _searchInputTransitionController = AnimationController(
+      vsync: this,
+      duration: _chatTransitionDuration,
+      value: 1,
+    );
     _windowChannel.setMethodCallHandler(_handleNativeMethodCall);
     windowManager.addListener(this);
     accentBackgroundIntensityNotifier.addListener(_refreshAccentBackground);
@@ -161,8 +197,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
       });
     });
 
-    _loadClipboardSettings(showActivation: true);
-    _startClipboardMonitoring();
+    unawaited(_initializeHomeWorkspace());
     omojiSummonedNotifier.addListener(_handleSummoned);
     trayPrivateModeRequestNotifier.addListener(_handleTrayPrivateModeRequest);
     trayChatRequestNotifier.addListener(_handleTrayChatRequest);
@@ -182,6 +217,22 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
     });
   }
 
+  Future<void> _initializeHomeWorkspace() async {
+    try {
+      await _loadClipboardSettings();
+      _startClipboardMonitoring();
+      await _checkClipboard();
+      appStartupService.markWorkspaceReady();
+    } catch (error, stackTrace) {
+      await LoggerService.error(
+        'Omoji workspace initialization failed',
+        error,
+        stackTrace,
+      );
+      appStartupService.markFailed(error);
+    }
+  }
+
   void _handleAnimationsSettingChanged() {
     final enabled = AppSettings.animationsEnabledNotifier.value;
     if (!mounted || enabled == null || enabled == _animationsEnabled) return;
@@ -192,6 +243,12 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
         _activationTimer = null;
         _summonTimer?.cancel();
         _summonTimer = null;
+        _chatTransitionTimer?.cancel();
+        _chatTransitionTimer = null;
+        _isChatTransitionActive = false;
+        _chatInputTransitionStartRect = null;
+        _searchInputTransitionStartRect = null;
+        _searchInputTransitionController.value = 1;
         _isActivating = false;
         _isSummoned = false;
       }
@@ -550,12 +607,91 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
     _editController.dispose();
     _activationTimer?.cancel();
     _summonTimer?.cancel();
+    _chatTransitionTimer?.cancel();
+    _searchInputTransitionController.dispose();
     AlarmService.dispose();
     super.dispose();
   }
 
   void _refreshAccentBackground() {
     if (mounted) setState(() {});
+  }
+
+  void _handleNotesChanged(List<NoteItem> updated) {
+    setState(() => _notes = updated);
+    TrayService.updatePinnedNotes(const []);
+  }
+
+  void _beginChatTransition() {
+    _chatTransitionTimer?.cancel();
+    _isChatTransitionActive = _animationsEnabled;
+    if (!_animationsEnabled) return;
+    _chatTransitionTimer = Timer(_chatTransitionDuration, () {
+      _chatTransitionTimer = null;
+      if (mounted) {
+        setState(() => _isChatTransitionActive = false);
+      }
+    });
+  }
+
+  void _animateSearchInputFromChat() {
+    if (!mounted) return;
+    final renderObject = _searchInputKey.currentContext?.findRenderObject();
+    final sourceRect = _searchInputTransitionStartRect;
+    if (renderObject is! RenderBox ||
+        !renderObject.hasSize ||
+        sourceRect == null) {
+      _searchInputTransitionController.value = 1;
+      return;
+    }
+
+    final targetOrigin = renderObject.localToGlobal(Offset.zero);
+    _searchInputTransitionStartOffset = sourceRect.topLeft - targetOrigin;
+    _searchInputTransitionStartScaleX =
+        sourceRect.width / renderObject.size.width;
+    _searchInputTransitionStartScaleY =
+        sourceRect.height / renderObject.size.height;
+    setState(() {});
+    _searchInputTransitionController.forward(from: 0);
+  }
+
+  Widget _buildSearchInputTransition(Widget child) {
+    final sourceRect = _searchInputTransitionStartRect;
+    if (sourceRect == null || !_animationsEnabled) {
+      return SizedBox(key: _searchInputKey, child: child);
+    }
+    return SizedBox(
+      key: _searchInputKey,
+      child: AnimatedBuilder(
+        animation: _searchInputTransitionController,
+        child: child,
+        builder: (context, child) {
+          final progress = Curves.easeInOutCubic.transform(
+            _searchInputTransitionController.value,
+          );
+          final offset = Offset.lerp(
+            _searchInputTransitionStartOffset,
+            Offset.zero,
+            progress,
+          )!;
+          final scaleX =
+              _searchInputTransitionStartScaleX +
+              (1 - _searchInputTransitionStartScaleX) * progress;
+          final scaleY =
+              _searchInputTransitionStartScaleY +
+              (1 - _searchInputTransitionStartScaleY) * progress;
+          return Transform.translate(
+            offset: offset,
+            child: Transform.scale(
+              scaleX: scaleX,
+              scaleY: scaleY,
+              alignment: Alignment.topLeft,
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _showClockUpgradeDialog() async {
@@ -568,7 +704,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
     }
   }
 
-  Future<void> _startClipboardChat() async {
+  Future<void> _startClipboardChat([String? acceptedPrompt]) async {
     if (!isDeveloperBuild) {
       final wantsFullVersion = await showFullVersionPrompt(
         context,
@@ -581,11 +717,28 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
       return;
     }
 
+    Rect? inputTransitionStartRect;
+    if (_animationsEnabled) {
+      final renderObject = _searchInputKey.currentContext?.findRenderObject();
+      if (renderObject is RenderBox && renderObject.hasSize) {
+        inputTransitionStartRect =
+            renderObject.localToGlobal(Offset.zero) & renderObject.size;
+      }
+    }
+    _searchInputRectBeforeChat = inputTransitionStartRect;
+
+    final initialPrompt = acceptedPrompt?.trim().isNotEmpty == true
+        ? acceptedPrompt!.trim()
+        : _chatDraft ??
+              (_chatMessages.isEmpty ? _searchController.text.trim() : '');
     setState(() {
-      _chatInitialPrompt = _chatMessages.isEmpty
-          ? _searchController.text.trim()
-          : '';
+      _chatInitialPrompt = initialPrompt;
+      _chatDraft = initialPrompt;
+      _chatInputTransitionStartRect = inputTransitionStartRect;
+      _searchInputTransitionStartRect = null;
+      _searchInputTransitionController.value = 1;
       _isChatMode = true;
+      _beginChatTransition();
     });
   }
 
@@ -645,7 +798,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
 
   @override
   void onWindowBlur() async {
-    if (_isPastingSelection || _isOpeningAttachmentPicker) return;
+    if (AutoPasteService.isPasting || _isOpeningAttachmentPicker) return;
     // Keep Omoji open & visible as long as an alarm/timer is ringing or music is playing!
     if (AlarmService.activeRingingAlarm.value != null ||
         AlarmService.activeRingingTimer.value != null) {
@@ -685,11 +838,11 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
     await _clearOverlayMode();
     // Keep this order: hide Omoji and let the previous target regain focus
     // before setting the clipboard and injecting the paste shortcut.
-    await _dismissWindowForPaste();
-
-    try {
-      final success = await PasteService.setClipboard(emoji);
-      if (!success) {
+    await AutoPasteService.selectAndPaste(
+      text: emoji,
+      autoPasteEnabled: _autoPaste,
+      onDismiss: _dismissWindowForPaste,
+      onClipboardFailure: () async {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -699,16 +852,15 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
             ),
           );
         }
-        await _restoreWindowAfterClipboardFailure();
-        return;
-      }
-      if (isFloating && wordToClear.isNotEmpty) {
-        EmojiPredictionService.requestAutofillBackspaces(wordToClear.length);
-      }
-      await PasteService.pasteText(emoji, enabled: _autoPaste);
-    } finally {
-      _isPastingSelection = false;
-    }
+        await AutoPasteService.restoreWindowAfterFailure();
+      },
+      onPasteFailure: _handleAutoPasteFailure,
+      onClipboardReady: () async {
+        if (isFloating && wordToClear.isNotEmpty) {
+          EmojiPredictionService.requestAutofillBackspaces(wordToClear.length);
+        }
+      },
+    );
   }
 
   Future<void> _openPlansPage() async {
@@ -733,9 +885,10 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
     _isOpeningAttachmentPicker = isOpen;
   }
 
-  Future<void> _loadClipboardSettings({bool showActivation = false}) async {
+  Future<void> _loadClipboardSettings() async {
     final settings = await AppSettings.loadSettings();
     if (!mounted) return;
+    final notesRaw = settings['notes'] as List<dynamic>?;
     setState(() {
       _privateMode = settings['privateMode'] as bool? ?? false;
       _autoPaste = settings['autoPaste'] as bool? ?? true;
@@ -743,9 +896,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
           settings['ignoreEmojisInClipboard'] as bool? ?? true;
       _superAgentsEnabled = settings['superAgentsEnabled'] as bool? ?? false;
       _animationsEnabled = settings['animationsEnabled'] as bool? ?? true;
-      if (showActivation) {
-        _isActivating = _animationsEnabled;
-      } else if (!_animationsEnabled) {
+      if (!_animationsEnabled) {
         _isActivating = false;
       }
       _enableEmojiPredictions =
@@ -762,22 +913,16 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
       _todos = (todosRaw ?? [])
           .map((item) => TodoItem.fromJson(item as Map<String, dynamic>))
           .toList();
+      _notes = (notesRaw ?? [])
+          .map(
+            (item) => NoteItem.fromJson(Map<String, dynamic>.from(item as Map)),
+          )
+          .toList();
     });
+    TrayService.updatePinnedNotes(const []);
     trayPrivateModeNotifier.value = _privateMode;
     traySuperAgentsNotifier.value = _superAgentsEnabled;
-    if (showActivation) {
-      _activationTimer?.cancel();
-      _activationTimer = null;
-      if (_animationsEnabled) {
-        _activationTimer = Timer(
-          Duration(milliseconds: _animationDurationMs),
-          () {
-            _activationTimer = null;
-            if (mounted) setState(() => _isActivating = false);
-          },
-        );
-      }
-    } else if (!_animationsEnabled) {
+    if (!_animationsEnabled) {
       _activationTimer?.cancel();
       _activationTimer = null;
     }
@@ -886,10 +1031,11 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
   void _handleClipboardSelection(String text) async {
     // Match emoji selection: restore target focus before changing the clipboard
     // and sending the paste shortcut.
-    await _dismissWindowForPaste();
-    try {
-      final success = await PasteService.setClipboard(text);
-      if (!success) {
+    await AutoPasteService.selectAndPaste(
+      text: text,
+      autoPasteEnabled: _autoPaste,
+      onDismiss: _dismissWindowForPaste,
+      onClipboardFailure: () async {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -899,39 +1045,39 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
             ),
           );
         }
-        await _restoreWindowAfterClipboardFailure();
-        return;
-      }
-      await PasteService.pasteText(text, enabled: _autoPaste);
-    } finally {
-      _isPastingSelection = false;
-    }
+        await AutoPasteService.restoreWindowAfterFailure();
+      },
+      onPasteFailure: _handleAutoPasteFailure,
+    );
   }
 
-  Future<void> _restoreWindowAfterClipboardFailure() async {
-    try {
-      await windowManager.show();
-      await windowManager.focus();
-    } catch (error) {
-      await LoggerService.warn(
-        'Could not restore Omoji after clipboard failure: $error',
-      );
-    }
+  Future<void> _handleAutoPasteFailure() async {
+    await showOmojiWindow();
+    if (!mounted) return;
+
+    final isWayland =
+        Platform.isLinux &&
+        (Platform.environment['WAYLAND_DISPLAY']?.isNotEmpty == true ||
+            Platform.environment['XDG_SESSION_TYPE'] == 'wayland');
+    final message = isWayland
+        ? 'Copied to clipboard, but could not auto-paste. Wayland needs a '
+              'supported input backend such as wtype or ydotoold with '
+              '/dev/uinput access.'
+        : 'Copied to clipboard, but could not auto-paste. Check that a '
+              'supported keyboard input tool is installed.';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _dismissWindowForPaste() async {
-    _isPastingSelection = true;
     try {
       await windowManager.hide();
       _searchController.clear();
-      // Auto-paste depends on the previously focused app regaining focus before
-      // Ctrl+V; keep this delay when changing the dismissal/focus handoff logic.
-      await Future.delayed(const Duration(milliseconds: 250));
     } catch (error) {
       await LoggerService.warn(
         'Could not hand focus back before paste: $error',
       );
-      await Future.delayed(const Duration(milliseconds: 250));
     }
   }
 
@@ -1067,6 +1213,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
                     _searchController.clear();
                     if (_selectedTab != 'clock') _focusNode.requestFocus();
                   } else {
+                    _wasHidden = true;
                     windowManager.hide();
                   }
                   return;
@@ -1327,66 +1474,70 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
                             _buildEmojiPredictionBar(isDark, textColor),
                           ],
                           const SizedBox(height: 12),
-                          TextField(
-                            controller: _searchController,
-                            focusNode: _focusNode,
-                            autofocus: true,
-                            // Search field is locked for the stable release;
-                            // emoji selection is the paid entry-point that
-                            // drives registration and subscription.
-                            readOnly: !isEmojiSelectionUnlocked,
-                            style: TextStyle(color: textColor),
-                            onSubmitted: (val) {
-                              if (_effectiveEmojiPredictions &&
-                                  _currentPredictions.isNotEmpty) {
-                                final topEmoji =
-                                    _currentPredictions.first['char']!;
-                                _handleEmojiSelection(topEmoji);
-                                setState(() {
-                                  _dismissedPredictionWord = null;
-                                  _currentPredictions = [];
-                                });
-                              }
-                            },
-                            decoration: InputDecoration(
-                              hintText: 'How are you feeling?',
-                              hintStyle: TextStyle(
-                                color: textColor.withValues(alpha: 0.35),
-                              ),
-                              prefixIcon: Icon(
-                                Icons.search,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                              suffixIcon:
-                                  ((_selectedTab == 'clipboard' ||
-                                          _selectedTab == 'emojis') &&
-                                      _superAgentsEnabled)
-                                  ? IconButton(
-                                      tooltip: 'Switch to Omoji chat',
-                                      onPressed: _startClipboardChat,
-                                      icon: Image.asset(
-                                        'lib/assets/gifs/SIMPLE INTELLIGENCE.gif',
-                                        width: 24,
-                                        height: 24,
-                                        fit: BoxFit.contain,
-                                      ),
-                                    )
-                                  : null,
-                              filled: true,
-                              fillColor: inputBg,
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: 14,
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: inputBorderColor),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(
-                                  color: Theme.of(context).colorScheme.primary
-                                      .withValues(alpha: 0.6),
-                                  width: 1.5,
+                          _buildSearchInputTransition(
+                            TextField(
+                              controller: _searchController,
+                              focusNode: _focusNode,
+                              autofocus: true,
+                              // Search field is locked for the stable release;
+                              // emoji selection is the paid entry-point that
+                              // drives registration and subscription.
+                              readOnly: !isEmojiSelectionUnlocked,
+                              style: TextStyle(color: textColor),
+                              onSubmitted: (val) {
+                                if (_effectiveEmojiPredictions &&
+                                    _currentPredictions.isNotEmpty) {
+                                  final topEmoji =
+                                      _currentPredictions.first['char']!;
+                                  _handleEmojiSelection(topEmoji);
+                                  setState(() {
+                                    _dismissedPredictionWord = null;
+                                    _currentPredictions = [];
+                                  });
+                                }
+                              },
+                              decoration: InputDecoration(
+                                hintText: 'How are you feeling?',
+                                hintStyle: TextStyle(
+                                  color: textColor.withValues(alpha: 0.35),
+                                ),
+                                prefixIcon: Icon(
+                                  Icons.search,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                                suffixIcon:
+                                    ((_selectedTab == 'clipboard' ||
+                                            _selectedTab == 'emojis') &&
+                                        _superAgentsEnabled)
+                                    ? IconButton(
+                                        tooltip: 'Switch to Omoji chat',
+                                        onPressed: _startClipboardChat,
+                                        icon: Image.asset(
+                                          'lib/assets/gifs/SIMPLE INTELLIGENCE.gif',
+                                          width: 24,
+                                          height: 24,
+                                          fit: BoxFit.contain,
+                                        ),
+                                      )
+                                    : null,
+                                filled: true,
+                                fillColor: inputBg,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(
+                                    color: inputBorderColor,
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(
+                                    color: Theme.of(context).colorScheme.primary
+                                        .withValues(alpha: 0.6),
+                                    width: 1.5,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1396,15 +1547,31 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
                         Expanded(
                           child: AnimatedSwitcher(
                             duration: _animationsEnabled
-                                ? _contentTransitionDuration
+                                ? (_isChatMode || _isChatTransitionActive
+                                      ? _chatTransitionDuration
+                                      : _contentTransitionDuration)
                                 : Duration.zero,
                             reverseDuration: _animationsEnabled
-                                ? _contentTransitionDuration
+                                ? (_isChatMode || _isChatTransitionActive
+                                      ? _chatTransitionDuration
+                                      : _contentTransitionDuration)
                                 : Duration.zero,
                             transitionBuilder: (child, animation) {
+                              if (!_animationsEnabled) return child;
                               final easedAnimation = animation.drive(
                                 CurveTween(curve: Curves.easeInOutCubic),
                               );
+                              if (_isChatMode || _isChatTransitionActive) {
+                                return FadeTransition(
+                                  opacity: easedAnimation,
+                                  child: ClipRect(
+                                    clipper: _VerticalWipeClipper(
+                                      easedAnimation,
+                                    ),
+                                    child: child,
+                                  ),
+                                );
+                              }
                               return FadeTransition(
                                 opacity: easedAnimation,
                                 child: SlideTransition(
@@ -1425,13 +1592,62 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
                                       initialPrompt: _chatInitialPrompt,
                                       messages: _chatMessages,
                                       onBack: () {
+                                        Rect? composerSourceRect;
+                                        if (_animationsEnabled) {
+                                          final renderObject = _chatComposerKey
+                                              .currentContext
+                                              ?.findRenderObject();
+                                          if (renderObject is RenderBox &&
+                                              renderObject.hasSize) {
+                                            composerSourceRect =
+                                                renderObject.localToGlobal(
+                                                  Offset.zero,
+                                                ) &
+                                                renderObject.size;
+                                          }
+                                        }
+                                        _searchInputTransitionStartRect =
+                                            composerSourceRect;
+                                        final priorSearchRect =
+                                            _searchInputRectBeforeChat;
+                                        if (composerSourceRect != null &&
+                                            priorSearchRect != null) {
+                                          _searchInputTransitionStartOffset =
+                                              composerSourceRect.topLeft -
+                                              priorSearchRect.topLeft;
+                                          _searchInputTransitionStartScaleX =
+                                              composerSourceRect.width /
+                                              priorSearchRect.width;
+                                          _searchInputTransitionStartScaleY =
+                                              composerSourceRect.height /
+                                              priorSearchRect.height;
+                                        }
+                                        _searchInputTransitionController.value =
+                                            composerSourceRect == null ? 1 : 0;
+                                        _beginChatTransition();
                                         setState(() {
                                           _isChatMode = false;
+                                          _chatInputTransitionStartRect = null;
                                         });
+                                        if (composerSourceRect != null) {
+                                          WidgetsBinding.instance
+                                              .addPostFrameCallback((_) {
+                                                _animateSearchInputFromChat();
+                                              });
+                                        }
                                         _focusNode.requestFocus();
                                       },
                                       onExport: _exportChat,
                                       onOpenSettings: _openChatSettings,
+                                      onDraftChanged: (draft) {
+                                        _chatDraft = draft;
+                                      },
+                                      inputTransitionStartRect:
+                                          _chatInputTransitionStartRect,
+                                      inputTransitionDuration:
+                                          _chatTransitionDuration,
+                                      composerKey: _chatComposerKey,
+                                      animationsEnabled: _animationsEnabled,
                                       onAttachmentPickerChanged:
                                           _setAttachmentPickerOpen,
                                       onPurchaseLicense: _openPlansPage,
@@ -1450,12 +1666,15 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen> with WindowListener {
                                           _todos = updated;
                                         });
                                       },
+                                      notes: _notes,
+                                      onNotesChanged: _handleNotesChanged,
                                     )
                                   : _selectedTab == 'emojis'
                                   ? EmojiView(
                                       searchQuery: _searchQuery,
                                       recentEmojis: _recentEmojis,
                                       onSelectEmoji: _handleEmojiSelection,
+                                      onStartChat: _startClipboardChat,
                                     )
                                   : ClipboardView(
                                       items: _filteredClipboardHistory(),

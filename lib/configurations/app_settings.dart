@@ -6,13 +6,18 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:omoji/models/alarm_item.dart';
 import 'package:omoji/models/clipboard_item.dart';
+import 'package:omoji/models/note_item.dart';
 import 'package:omoji/models/todo_item.dart';
 import 'package:omoji/services/private_file_permissions.dart';
 
 class AppSettings {
+  static bool isResetting = false;
+
   static final ValueNotifier<bool?> animationsEnabledNotifier = ValueNotifier(
     null,
   );
+  static final ValueNotifier<bool> pinnedNotesAlwaysOnTopNotifier =
+      ValueNotifier(false);
 
   static File get _configFile {
     final home =
@@ -46,6 +51,7 @@ class AppSettings {
     bool? ignoreEmojisInClipboard,
     List<AlarmItem>? alarms,
     List<TodoItem>? todos,
+    List<NoteItem>? notes,
     String? customAlarmSoundPath,
     bool clearCustomAlarmSound = false,
     int? timerDurationSeconds,
@@ -79,6 +85,7 @@ class AppSettings {
     int? superAgentModelCooldownUntilMs,
     bool? animationsEnabled,
     bool? runAtLogin,
+    bool? pinnedNotesAlwaysOnTop,
   }) async {
     // I Imagine something/ convert a hater from thin air and materialize it into a file (app. (see policy))
     try {
@@ -127,6 +134,9 @@ class AppSettings {
       }
       if (todos != null) {
         current['todos'] = todos.map((item) => item.toJson()).toList();
+      }
+      if (notes != null) {
+        current['notes'] = notes.map((item) => item.toJson()).toList();
       }
       if (clearCustomAlarmSound) {
         current.remove('customAlarmSoundPath');
@@ -236,11 +246,17 @@ class AppSettings {
       if (runAtLogin != null) {
         current['runAtLogin'] = runAtLogin;
       }
+      if (pinnedNotesAlwaysOnTop != null) {
+        current['pinnedNotesAlwaysOnTop'] = pinnedNotesAlwaysOnTop;
+      }
 
       await file.writeAsString(jsonEncode(current));
       await PrivateFilePermissions.secureFile(file);
       if (animationsEnabled != null) {
         animationsEnabledNotifier.value = animationsEnabled;
+      }
+      if (pinnedNotesAlwaysOnTop != null) {
+        pinnedNotesAlwaysOnTopNotifier.value = pinnedNotesAlwaysOnTop;
       }
     } catch (e) {
       debugPrint('Failed to save settings: $e');
