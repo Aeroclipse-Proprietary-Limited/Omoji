@@ -143,26 +143,29 @@
               </ul>
               <a class="button button-outline" href="https://snapcraft.io/omoji" target="_blank" rel="noopener noreferrer">Get Omoji from Snap Store <span aria-hidden="true">↗</span></a>
             </article>
-            <article class="edition-card basic-card reveal reveal-delay-2">
-              <div class="edition-topline"><span class="edition-tag">MONTHLY</span><span aria-hidden="true">✦</span></div>
-              <h3>Basic</h3>
-              <p class="edition-price">BWP 150 <span>/ month</span></p>
-              <ul>
-                <li><span aria-hidden="true">✓</span> Emoji search and selection unlocked</li>
-                <li><span aria-hidden="true">✓</span> Billed monthly</li>
-              </ul>
-              <a class="button button-outline" href="https://www.paypal.com/ncp/payment/2CPYPLEHEPVYU" target="_blank" rel="noopener noreferrer">Get Basic with PayPal <span aria-hidden="true">↗</span></a>
-            </article>
-            <article class="edition-card full-card reveal reveal-delay-1">
-              <div class="edition-topline"><span class="edition-tag">ANNUAL</span><span aria-hidden="true">✦</span></div>
-              <h3>Premium</h3>
-              <p class="edition-price">BWP 2,700 <span>/ year</span></p>
-              <ul>
-                <li><span aria-hidden="true">✓</span> All Omoji features unlocked</li>
-                <li><span aria-hidden="true">✓</span> File attachments in chat</li>
-                <li><span aria-hidden="true">✓</span> Billed yearly</li>
-              </ul>
-              <a class="button button-light" href="https://www.paypal.com/ncp/payment/6GHGHYF2BHRDE" target="_blank" rel="noopener noreferrer">Get Premium with PayPal <span aria-hidden="true">↗</span></a>
+            <article class="edition-card pricing-card reveal reveal-delay-2" aria-labelledby="pricing-title">
+              <div class="edition-topline"><span class="edition-tag">FLEXIBLE PLANS</span><span aria-hidden="true">✦</span></div>
+              <h3 id="pricing-title">Choose your plan</h3>
+              <div class="plan-switch" role="group" aria-label="Choose a plan">
+                <button class="plan-option is-selected" type="button" data-plan="individual" aria-pressed="true">Individual</button>
+                <button class="plan-option" type="button" data-plan="family" aria-pressed="false">Family</button>
+              </div>
+              <p class="edition-price" id="monthly-price">BWP 150 <span>/ person / month</span></p>
+              <label class="term-label" for="term-slider">
+                <span>Choose a term</span>
+                <output id="term-value" for="term-slider">6 months</output>
+              </label>
+              <input id="term-slider" class="term-slider" type="range" min="6" max="12" step="1" value="6" aria-describedby="term-description">
+              <div class="term-range-labels" aria-hidden="true"><span>6 months</span><span>12 months · annual</span></div>
+              <p class="term-description" id="term-description">12 months is the annual plan. Totals are calculated from the monthly fee; no term discount is included.</p>
+              <div class="price-comparison" aria-label="Price comparison">
+                <p><span>6-month offer</span><strong id="six-month-total">BWP 900</strong></p>
+                <p><span>12-month annual plan</span><strong id="twelve-month-total">BWP 1,800</strong></p>
+              </div>
+              <p class="selected-total">Your total <strong id="selected-total">BWP 900</strong></p>
+              <p class="price-limit" id="price-limit">Individual plan limit: BWP 2,700.</p>
+              <button class="button button-outline checkout-button" id="checkout-button" type="button">Proceed to checkout <span aria-hidden="true">↗</span></button>
+              <p class="checkout-status" id="checkout-status" role="status" aria-live="polite"></p>
             </article>
             <article class="edition-card career-card reveal reveal-delay-2" id="career-opportunity" tabindex="-1">
               <div class="edition-topline"><span class="edition-tag">CAREER OPPORTUNITY</span><span aria-hidden="true">✳</span></div>
@@ -310,6 +313,6 @@
       </div>
     </div>
 
-    <script src="script.js?v=4" defer></script>
+    <script src="script.js?v=5" defer></script>
   </body>
 </html>

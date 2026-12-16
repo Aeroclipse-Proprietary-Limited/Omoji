@@ -75,6 +75,112 @@ careerForm.addEventListener("submit", (event) => {
   window.location.href = `mailto:godlyttn@outlook.com?${query}`;
 });
 
+/* ─── Plan Calculator ─────────────────────────── */
+
+const planOptions = document.querySelectorAll(".plan-option");
+const termSlider = document.querySelector("#term-slider");
+const termValue = document.querySelector("#term-value");
+const monthlyPrice = document.querySelector("#monthly-price");
+const sixMonthTotal = document.querySelector("#six-month-total");
+const twelveMonthTotal = document.querySelector("#twelve-month-total");
+const selectedTotal = document.querySelector("#selected-total");
+const priceLimit = document.querySelector("#price-limit");
+const checkoutButton = document.querySelector("#checkout-button");
+const checkoutStatus = document.querySelector("#checkout-status");
+
+const plans = {
+  individual: {
+    monthly: 150,
+    limit: 2700,
+    links: {
+      150: "https://www.paypal.com/ncp/payment/2CPYPLEHEPVYU",
+      2700: "https://www.paypal.com/ncp/payment/6GHGHYF2BHRDE",
+    },
+  },
+  family: {
+    monthly: 500,
+    limit: null,
+    links: {
+      500: "https://www.paypal.com/ncp/payment/CYGN6ZA3CWHD2",
+    },
+  },
+};
+
+let selectedPlan = "individual";
+const formatBwp = (amount) =>
+  `BWP ${new Intl.NumberFormat("en", { maximumFractionDigits: 2 }).format(amount)}`;
+
+function getPlanTotal(plan, months) {
+  const total = plan.monthly * months;
+  return plan.limit === null ? total : Math.min(total, plan.limit);
+}
+
+function updatePlanCalculator() {
+  const plan = plans[selectedPlan];
+  const months = Number(termSlider.value);
+  const sixMonthPrice = getPlanTotal(plan, 6);
+  const annualPrice = getPlanTotal(plan, 12);
+  const total = getPlanTotal(plan, months);
+
+  termValue.textContent = `${months} ${months === 1 ? "month" : "months"}`;
+  monthlyPrice.innerHTML =
+    `${formatBwp(plan.monthly)} <span>${selectedPlan === "family" ? "/ month" : "/ person / month"}</span>`;
+  sixMonthTotal.textContent = formatBwp(sixMonthPrice);
+  twelveMonthTotal.textContent = formatBwp(annualPrice);
+  selectedTotal.textContent = formatBwp(total);
+  priceLimit.textContent = plan.limit === null
+    ? "Family plan has no BWP 2,700 individual-plan limit."
+    : `Individual plan limit: ${formatBwp(plan.limit)}.`;
+
+  const matchingLink = plan.links[total];
+  checkoutButton.dataset.checkoutUrl = matchingLink || "";
+  checkoutStatus.textContent = matchingLink
+    ? "A fixed PayPal link matches this total."
+    : "No fixed PayPal link matches this total. Proceed to checkout will open a request for an invoice or payment options.";
+}
+
+planOptions.forEach((option) => {
+  option.addEventListener("click", () => {
+    selectedPlan = option.dataset.plan;
+    planOptions.forEach((item) => {
+      const isSelected = item === option;
+      item.classList.toggle("is-selected", isSelected);
+      item.setAttribute("aria-pressed", String(isSelected));
+    });
+    updatePlanCalculator();
+  });
+});
+
+termSlider.addEventListener("input", updatePlanCalculator);
+
+checkoutButton.addEventListener("click", () => {
+  const checkoutUrl = checkoutButton.dataset.checkoutUrl;
+  if (checkoutUrl) {
+    window.location.href = checkoutUrl;
+    return;
+  }
+
+  const months = Number(termSlider.value);
+  const amount = selectedTotal.textContent;
+  const subject = "Omoji plan payment options";
+  const body = [
+    "Hello Aeroclipse,",
+    "",
+    "I'd like to arrange payment for an Omoji plan.",
+    `Plan: ${selectedPlan === "family" ? "Family" : "Individual"}`,
+    `Term: ${months} months`,
+    `Calculated total: ${amount}`,
+    "",
+    "Please send me an invoice or available payment options.",
+  ].join("\n");
+  const query = new URLSearchParams({ subject, body });
+  checkoutStatus.textContent =
+    "Opening your email app to request an invoice or payment options.";
+  window.location.href = `mailto:godlyttn@outlook.com?${query}`;
+});
+
+updatePlanCalculator();
+
 /* ─── Scroll Reveal ───────────────────────────── */
 
 const revealElements = document.querySelectorAll(".reveal");

@@ -38,6 +38,17 @@ virtual keyboard events. Only enable it if you are comfortable with that
 capability. Selected text remains on the clipboard if no supported input
 backend is available.
 
+### Keyboard input and privacy
+
+Omoji does not record or save your general keyboard input. On Linux, the
+optional Live Emoji Predictions feature temporarily reads key events to build a
+short in-memory word buffer and show suggestions; the buffer is sent only to
+Omoji over a local socket and is not written to disk. This behavior is the same
+on Wayland and X11 when the feature can access keyboard events. Wayland may
+restrict that access, but does not change Omoji's storage behavior. Auto-paste
+uses synthetic key events to paste selected text; it does not record or store
+what you type.
+
 ---
 
 ## What's Inside

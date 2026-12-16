@@ -839,6 +839,22 @@ h2 span {
   gap: 12px;
 }
 
+.pricing-card {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  background: #e7dfd2;
+}
+
+.free-card {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.career-card {
+  grid-column: 2;
+  grid-row: 2;
+}
+
 .edition-card {
   min-height: 340px;
   display: flex;
@@ -973,6 +989,132 @@ h2 span {
   justify-content: center;
   opacity: 0.62;
   cursor: not-allowed;
+}
+
+.plan-switch {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  margin: 0 0 14px;
+  padding: 4px;
+  border: 1px solid rgba(37, 35, 33, 0.12);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.plan-option {
+  min-height: 36px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.plan-option.is-selected {
+  background: var(--ink);
+  color: #fffefa;
+}
+
+.plan-option:focus-visible,
+.checkout-button:focus-visible,
+.term-slider:focus-visible {
+  outline: 3px solid #d6603a;
+  outline-offset: 3px;
+}
+
+.pricing-card > .edition-price {
+  margin-bottom: 12px;
+}
+
+.term-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.term-label output {
+  color: var(--red);
+  font-weight: 800;
+}
+
+.term-slider {
+  width: 100%;
+  margin: 6px 0 0;
+  accent-color: var(--red);
+  cursor: pointer;
+}
+
+.term-range-labels {
+  display: flex;
+  justify-content: space-between;
+  color: #6c675f;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.pricing-card > .term-description {
+  min-height: 0;
+  margin: 10px 0 12px;
+  font-size: 10px;
+}
+
+.price-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.price-comparison p {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.48);
+  font-size: 9px;
+}
+
+.price-comparison strong {
+  font-size: 15px;
+}
+
+.pricing-card > .selected-total {
+  min-height: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 14px 0 4px;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.selected-total strong {
+  font-size: 22px;
+  letter-spacing: -0.5px;
+}
+
+.pricing-card > .price-limit,
+.pricing-card > .checkout-status {
+  min-height: 0;
+  margin: 0 0 10px;
+  color: #6c675f;
+  font-size: 9px;
+}
+
+.pricing-card > .checkout-status {
+  margin: 8px 0 0;
+}
+
+.pricing-card .checkout-button {
+  margin-top: 6px;
+  cursor: pointer;
 }
 
 /* ─── Accounts ────────────────────────────────── */
@@ -1815,6 +1957,12 @@ h2 span {
 
   .edition-cards { grid-template-columns: 1fr; }
   .edition-card { min-height: 310px; }
+  .pricing-card,
+  .free-card,
+  .career-card {
+    grid-column: auto;
+    grid-row: auto;
+  }
 
   .account-section {
     padding-top: 56px;
