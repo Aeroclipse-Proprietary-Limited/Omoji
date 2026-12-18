@@ -1,3 +1,4 @@
+// Omoji file: lib/main.dart - Flutter application source
 // lib/main.dart
 
 import 'dart:async';

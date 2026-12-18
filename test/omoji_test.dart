@@ -1,3 +1,4 @@
+// Omoji file: test/omoji_test.dart - automated test coverage
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';

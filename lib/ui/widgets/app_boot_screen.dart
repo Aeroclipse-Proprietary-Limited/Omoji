@@ -1,3 +1,4 @@
+// Omoji file: lib/ui/widgets/app_boot_screen.dart - Flutter user-interface implementation
 import 'package:flutter/material.dart';
 import 'package:omoji/services/app_startup_service.dart';
 

@@ -1,3 +1,4 @@
+// Omoji file: lib/services/app_startup_service.dart - application service implementation
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';

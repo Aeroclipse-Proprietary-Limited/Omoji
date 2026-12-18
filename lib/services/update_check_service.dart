@@ -1,3 +1,4 @@
+// Omoji file: lib/services/update_check_service.dart - application service implementation
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

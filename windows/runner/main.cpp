@@ -1,3 +1,4 @@
+// Omoji file: windows/runner/main.cpp - Windows platform integration
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>

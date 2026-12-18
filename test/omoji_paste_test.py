@@ -1,3 +1,4 @@
+# Omoji file: test/omoji_paste_test.py - automated test coverage
 import importlib.util
 import pathlib
 import subprocess

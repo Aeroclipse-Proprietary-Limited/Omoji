@@ -1,3 +1,4 @@
+// Omoji file: lib/models/chat_message.dart - application data model definitions
 enum ChatRole { user, assistant }
 
 class ChatMessage {

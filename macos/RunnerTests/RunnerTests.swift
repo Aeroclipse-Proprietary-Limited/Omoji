@@ -1,3 +1,4 @@
+// Omoji file: macos/RunnerTests/RunnerTests.swift - macOS platform integration
 import Cocoa
 import FlutterMacOS
 import XCTest

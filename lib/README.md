@@ -1,3 +1,4 @@
+<!-- Omoji file: lib/README.md - Flutter application source -->
 # Omoji source layout
 
 - `main.dart`: Flutter application entry point.

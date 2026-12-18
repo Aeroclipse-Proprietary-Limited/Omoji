@@ -1,3 +1,4 @@
+// Omoji file: macos/Runner/MainFlutterWindow.swift - macOS platform integration
 import Cocoa
 import FlutterMacOS
 import desktop_multi_window

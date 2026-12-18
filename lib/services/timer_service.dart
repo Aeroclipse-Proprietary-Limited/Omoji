@@ -1,3 +1,4 @@
+// Omoji file: lib/services/timer_service.dart - application service implementation
 // lib/services/timer_service.dart
 
 import 'dart:async';

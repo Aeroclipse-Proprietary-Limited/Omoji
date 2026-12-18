@@ -1,4 +1,5 @@
 #!/bin/bash
+# Omoji file: scripts/install_user.sh - build and maintenance automation
 set -e
 
 # Change directory to project root relative to script location

@@ -1,3 +1,4 @@
+// Omoji file: lib/services/hotkey_service.dart - application service implementation
 import 'dart:io';
 
 import 'package:flutter/material.dart';

@@ -1,3 +1,4 @@
+// Omoji file: android/build.gradle.kts - Android platform integration
 allprojects {
     repositories {
         google()

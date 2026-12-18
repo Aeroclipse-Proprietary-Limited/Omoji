@@ -1,3 +1,4 @@
+// Omoji file: linux/runner/my_application.h - Linux platform integration
 #ifndef FLUTTER_MY_APPLICATION_H_
 #define FLUTTER_MY_APPLICATION_H_
 

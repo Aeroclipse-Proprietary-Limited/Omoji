@@ -1,3 +1,4 @@
+// Omoji file: lib/services/auto_paste_service.dart - application service implementation
 import 'package:omoji/services/logger_service.dart';
 import 'package:omoji/services/paste_service.dart';
 import 'package:window_manager/window_manager.dart';

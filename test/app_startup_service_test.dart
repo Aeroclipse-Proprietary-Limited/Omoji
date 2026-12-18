@@ -1,3 +1,4 @@
+// Omoji file: test/app_startup_service_test.dart - automated test coverage
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omoji/services/app_startup_service.dart';
 

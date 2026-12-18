@@ -1,3 +1,4 @@
+<!-- Omoji file: .agents/AGENTS.md - supporting project source or configuration -->
 # Project Rules & Architecture Context
 
 ## System Ownership & Roles

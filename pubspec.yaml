@@ -1,3 +1,4 @@
+# Omoji file: pubspec.yaml - project configuration
 name: omoji
 description: "A lightweight, glassmorphic desktop emoji picker and clipboard history manager built natively for **Linux** & **macOS** by **Aeroclipse Proprietary Limited**."
 publish_to: 'none'

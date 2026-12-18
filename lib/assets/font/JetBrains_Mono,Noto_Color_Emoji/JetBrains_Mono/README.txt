@@ -1,3 +1,4 @@
+# Omoji file: lib/assets/font/JetBrains_Mono,Noto_Color_Emoji/JetBrains_Mono/README.txt - Flutter application source
 JetBrains Mono Variable Font
 ============================
 

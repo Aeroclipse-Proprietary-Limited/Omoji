@@ -1,3 +1,4 @@
+// Omoji file: lib/data/emoji_map.dart - application data resources
 // lib/emoji_map.dart
 
 const Map<String, List<Map<String, String>>> fullEmojiData = {

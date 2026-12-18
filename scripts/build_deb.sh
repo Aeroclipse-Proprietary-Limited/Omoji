@@ -1,4 +1,5 @@
 #!/bin/bash
+# Omoji file: scripts/build_deb.sh - build and maintenance automation
 set -e
 
 # Change directory to project root relative to script location

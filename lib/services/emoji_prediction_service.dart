@@ -1,3 +1,4 @@
+// Omoji file: lib/services/emoji_prediction_service.dart - application service implementation
 // lib/services/emoji_prediction_service.dart
 // ignore_for_file: unused_field, unused_element, prefer_final_fields
 

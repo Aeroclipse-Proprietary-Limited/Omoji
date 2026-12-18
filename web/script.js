@@ -1,3 +1,4 @@
+// Omoji file: web/script.js - web application assets
 /* ─── Modal ───────────────────────────────────── */
 
 const modal   = document.getElementById("apply-modal");

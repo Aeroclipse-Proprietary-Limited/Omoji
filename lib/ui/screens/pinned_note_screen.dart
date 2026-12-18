@@ -1,3 +1,4 @@
+// Omoji file: lib/ui/screens/pinned_note_screen.dart - Flutter user-interface implementation
 import 'dart:async';
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';

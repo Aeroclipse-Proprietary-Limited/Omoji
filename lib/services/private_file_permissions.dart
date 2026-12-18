@@ -1,3 +1,4 @@
+// Omoji file: lib/services/private_file_permissions.dart - application service implementation
 import 'dart:io';
 
 /// Applies owner-only permissions to Omoji's private data on Unix platforms.

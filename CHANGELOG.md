@@ -1,3 +1,4 @@
+<!-- Omoji file: CHANGELOG.md - project documentation -->
 # Changelog
 
 Notable changes to Omoji are recorded here.

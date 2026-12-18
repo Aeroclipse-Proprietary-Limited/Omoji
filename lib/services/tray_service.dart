@@ -1,3 +1,4 @@
+// Omoji file: lib/services/tray_service.dart - application service implementation
 import 'dart:async';
 import 'dart:io';
 

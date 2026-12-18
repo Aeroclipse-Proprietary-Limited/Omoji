@@ -1,3 +1,4 @@
+// Omoji file: lib/ui/widgets/full_version_prompt.dart - Flutter user-interface implementation
 import 'package:flutter/material.dart';
 
 Future<bool> showFullVersionPrompt(

@@ -1,3 +1,4 @@
+// Omoji file: linux/runner/main.cc - Linux platform integration
 #include "my_application.h"
 
 int main(int argc, char** argv) {

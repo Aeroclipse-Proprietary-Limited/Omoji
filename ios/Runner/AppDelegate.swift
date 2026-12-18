@@ -1,3 +1,4 @@
+// Omoji file: ios/Runner/AppDelegate.swift - iOS platform integration
 import Flutter
 import UIKit
 

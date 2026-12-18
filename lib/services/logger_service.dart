@@ -1,3 +1,4 @@
+// Omoji file: lib/services/logger_service.dart - application service implementation
 // lib/services/logger_service.dart
 
 import 'dart:io';

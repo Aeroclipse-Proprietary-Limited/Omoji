@@ -1,3 +1,4 @@
+// Omoji file: windows/runner/utils.h - Windows platform integration
 #ifndef RUNNER_UTILS_H_
 #define RUNNER_UTILS_H_
 

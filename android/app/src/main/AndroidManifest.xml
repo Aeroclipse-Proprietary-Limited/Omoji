@@ -1,3 +1,4 @@
+<!-- Omoji file: android/app/src/main/AndroidManifest.xml - Android platform integration -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
         android:label="omoji"

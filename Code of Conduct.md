@@ -1,3 +1,4 @@
+<!-- Omoji file: Code of Conduct.md - project documentation -->
 # Code of Conduct
 
 ## Our Pledge

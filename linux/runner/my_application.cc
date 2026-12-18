@@ -1,3 +1,4 @@
+// Omoji file: linux/runner/my_application.cc - Linux platform integration
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
@@ -374,6 +375,12 @@ static void my_application_activate(GApplication* application) {
       gtk_clipboard_get_default(gdk_display_get_default());
   g_signal_connect_data(
       clipboard, "owner-change", G_CALLBACK(clipboard_owner_change_cb),
+      g_object_ref(channel), release_clipboard_channel,
+      static_cast<GConnectFlags>(0));
+  GtkClipboard* primary_clipboard =
+      gtk_clipboard_get(GDK_SELECTION_PRIMARY);
+  g_signal_connect_data(
+      primary_clipboard, "owner-change", G_CALLBACK(clipboard_owner_change_cb),
       g_object_ref(channel), release_clipboard_channel,
       static_cast<GConnectFlags>(0));
   fl_method_channel_set_method_call_handler(

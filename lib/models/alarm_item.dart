@@ -1,3 +1,4 @@
+// Omoji file: lib/models/alarm_item.dart - application data model definitions
 // lib/models/alarm_item.dart
 
 class AlarmItem {

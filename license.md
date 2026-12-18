@@ -1,3 +1,4 @@
+<!-- Omoji file: license.md - project documentation -->
 1. GNU GENERAL PUBLIC LICENSE
 Version 3, 29 June 2007
 Copyright (C) 2007 Free Software Foundation, Inc.

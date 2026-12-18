@@ -1,3 +1,4 @@
+// Omoji file: windows/runner/flutter_window.cpp - Windows platform integration
 #include "flutter_window.h"
 
 #include <optional>

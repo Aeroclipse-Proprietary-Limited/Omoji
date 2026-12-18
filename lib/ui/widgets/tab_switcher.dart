@@ -1,3 +1,4 @@
+// Omoji file: lib/ui/widgets/tab_switcher.dart - Flutter user-interface implementation
 // lib/ui/widgets/tab_switcher.dart
 
 import 'package:flutter/material.dart';

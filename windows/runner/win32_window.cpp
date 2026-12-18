@@ -1,3 +1,4 @@
+// Omoji file: windows/runner/win32_window.cpp - Windows platform integration
 #include "win32_window.h"
 
 #include <dwmapi.h>

@@ -1,3 +1,4 @@
+// Omoji file: lib/services/startup_service.dart - application service implementation
 import 'dart:io';
 
 /// Manages Omoji's per-user login startup entry.

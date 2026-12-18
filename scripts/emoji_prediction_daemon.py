@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Omoji file: scripts/emoji_prediction_daemon.py - build and maintenance automation
 import asyncio
 import json
 import re

@@ -1,2 +1,3 @@
+// Omoji file: macos/Runner/Configs/Debug.xcconfig - macOS platform integration
 #include "../../Flutter/Flutter-Debug.xcconfig"
 #include "Warnings.xcconfig"

@@ -1,3 +1,4 @@
+# Omoji file: windows/runner/CMakeLists.txt - Windows platform integration
 cmake_minimum_required(VERSION 3.14)
 project(runner LANGUAGES CXX)
 

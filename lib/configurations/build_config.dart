@@ -1,3 +1,4 @@
+// Omoji file: lib/configurations/build_config.dart - application configuration and build settings
 const bool isDeveloperBuild = bool.fromEnvironment(
   'OMOJI_DEVELOPER_BUILD',
   defaultValue: false,

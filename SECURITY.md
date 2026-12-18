@@ -1,3 +1,4 @@
+<!-- Omoji file: SECURITY.md - project documentation -->
 # Security Policy
 
 ## Terms and Conditions

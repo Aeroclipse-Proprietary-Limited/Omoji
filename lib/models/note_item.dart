@@ -1,3 +1,4 @@
+// Omoji file: lib/models/note_item.dart - application data model definitions
 class NoteItem {
   final String id;
   String title;

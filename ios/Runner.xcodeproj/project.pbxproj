@@ -1,3 +1,4 @@
+// Omoji file: ios/Runner.xcodeproj/project.pbxproj - iOS platform integration
 // !$*UTF8*$!
 {
 	archiveVersion = 1;

@@ -1,3 +1,4 @@
+// Omoji file: lib/models/todo_item.dart - application data model definitions
 // lib/models/todo_item.dart
 
 import 'package:omoji/main.dart';

@@ -1,3 +1,4 @@
+# Omoji file: linux/runner/CMakeLists.txt - Linux platform integration
 cmake_minimum_required(VERSION 3.13)
 project(runner LANGUAGES CXX)
 

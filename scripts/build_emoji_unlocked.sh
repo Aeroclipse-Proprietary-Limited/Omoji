@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Omoji file: scripts/build_emoji_unlocked.sh - build and maintenance automation
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

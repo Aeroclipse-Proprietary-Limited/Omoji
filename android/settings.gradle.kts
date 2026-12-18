@@ -1,3 +1,4 @@
+// Omoji file: android/settings.gradle.kts - Android platform integration
 pluginManagement {
     val flutterSdkPath =
         run {

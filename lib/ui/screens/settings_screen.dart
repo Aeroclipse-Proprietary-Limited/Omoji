@@ -1,3 +1,4 @@
+// Omoji file: lib/ui/screens/settings_screen.dart - Flutter user-interface implementation
 import 'dart:io';
 import 'dart:ui'; // Required for ImageFilter.blur
 

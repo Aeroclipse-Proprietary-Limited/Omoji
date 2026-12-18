@@ -1,3 +1,4 @@
+// Omoji file: android/app/build.gradle.kts - Android platform integration
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.

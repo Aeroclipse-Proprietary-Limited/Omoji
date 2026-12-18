@@ -1,3 +1,4 @@
+// Omoji file: lib/configurations/app_settings.dart - application configuration and build settings
 // lib/configurations/app_settings.dart
 
 import 'dart:convert';

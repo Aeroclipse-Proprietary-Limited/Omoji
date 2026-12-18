@@ -1,3 +1,4 @@
+// Omoji file: windows/runner/resource.h - Windows platform integration
 //{{NO_DEPENDENCIES}}
 // Microsoft Visual C++ generated include file.
 // Used by Runner.rc

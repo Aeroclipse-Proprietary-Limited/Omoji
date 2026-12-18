@@ -1,3 +1,4 @@
+// Omoji file: lib/ui/widgets/clipboard_view.dart - Flutter user-interface implementation
 // lib/ui/widgets/clipboard_view.dart
 
 import 'package:flutter/material.dart';

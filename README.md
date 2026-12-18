@@ -1,3 +1,4 @@
+<!-- Omoji file: README.md - project documentation -->
 # Omoji
 
 > A glassmorphic desktop emoji picker and clipboard history manager — built natively for **Linux** and **macOS** by **Aeroclipse Proprietary Limited**.

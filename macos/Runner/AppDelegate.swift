@@ -1,3 +1,4 @@
+// Omoji file: macos/Runner/AppDelegate.swift - macOS platform integration
 import Cocoa
 import FlutterMacOS
 

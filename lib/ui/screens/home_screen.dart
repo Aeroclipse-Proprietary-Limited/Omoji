@@ -1,3 +1,4 @@
+// Omoji file: lib/ui/screens/home_screen.dart - Flutter user-interface implementation
 // lib/ui/screens/home_screen.dart
 
 import 'dart:async';
@@ -65,6 +66,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen>
     milliseconds: 150,
   );
   static const Duration _chatTransitionDuration = Duration(milliseconds: 620);
+  static const Duration _clipboardReadTimeout = Duration(milliseconds: 900);
 
   final TextEditingController _searchController = TextEditingController();
   final GlobalKey _searchInputKey = GlobalKey();
@@ -221,7 +223,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen>
     try {
       await _loadClipboardSettings();
       _startClipboardMonitoring();
-      await _checkClipboard();
+      await _checkClipboard(trigger: 'startup');
       appStartupService.markWorkspaceReady();
     } catch (error, stackTrace) {
       await LoggerService.error(
@@ -792,7 +794,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen>
         _focusNode.requestFocus();
       }
     });
-    _checkClipboard();
+    _checkClipboard(trigger: 'window-focus');
     _loadClipboardSettings();
   }
 
@@ -955,17 +957,17 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen>
 
   void _startClipboardMonitoring() {
     _clipboardTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
-      await _checkClipboard();
+      await _checkClipboard(trigger: 'poll');
     });
   }
 
   Future<void> _handleNativeMethodCall(MethodCall call) async {
     if (call.method == 'clipboardChanged') {
-      await _checkClipboard();
+      await _checkClipboard(trigger: 'native-owner-change');
     }
   }
 
-  Future<void> _checkClipboard() async {
+  Future<void> _checkClipboard({String trigger = 'pending'}) async {
     if (_privateMode) return;
     if (_isCheckingClipboard) {
       _clipboardCheckPending = true;
@@ -973,7 +975,8 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen>
     }
     _isCheckingClipboard = true;
     try {
-      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final data = await Clipboard.getData(Clipboard.kTextPlain)
+          .timeout(_clipboardReadTimeout);
       if (data != null && data.text != null && data.text!.isNotEmpty) {
         final text = data.text!;
         if (text != _lastClipboardText) {
@@ -1010,7 +1013,7 @@ class _OmojiHomeScreenState extends State<OmojiHomeScreen>
         }
       }
     } catch (e) {
-      debugPrint('Error checking clipboard: $e');
+      debugPrint('Error checking clipboard ($trigger): $e');
     } finally {
       _isCheckingClipboard = false;
       if (_clipboardCheckPending) {

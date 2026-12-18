@@ -1,3 +1,4 @@
+// Omoji file: lib/ui/widgets/clock_view.dart - Flutter user-interface implementation
 import 'package:flutter/material.dart';
 import 'package:omoji/main.dart';
 import 'package:omoji/models/alarm_item.dart';

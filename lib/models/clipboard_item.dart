@@ -1,3 +1,4 @@
+// Omoji file: lib/models/clipboard_item.dart - application data model definitions
 // lib/models/clipboard_item.dart
 
 class ClipboardItem {

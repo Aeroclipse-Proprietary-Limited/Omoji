@@ -1,3 +1,4 @@
+// Omoji file: lib/ai/local/omoji_native_chat_endpoint.dart - AI integration and model support
 enum QuantumAttachmentType { file, image, audio }
 
 class QuantumAttachment {

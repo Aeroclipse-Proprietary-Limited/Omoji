@@ -1,3 +1,4 @@
+// Omoji file: ios/RunnerTests/RunnerTests.swift - iOS platform integration
 import Flutter
 import UIKit
 import XCTest

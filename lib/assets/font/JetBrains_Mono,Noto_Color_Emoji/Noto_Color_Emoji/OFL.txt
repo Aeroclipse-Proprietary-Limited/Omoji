@@ -1,3 +1,4 @@
+# Omoji file: lib/assets/font/JetBrains_Mono,Noto_Color_Emoji/Noto_Color_Emoji/OFL.txt - Flutter application source
 Copyright 2021 Google Inc. All Rights Reserved.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

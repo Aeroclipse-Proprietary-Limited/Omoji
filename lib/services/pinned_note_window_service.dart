@@ -1,3 +1,4 @@
+// Omoji file: lib/services/pinned_note_window_service.dart - application service implementation
 import 'dart:async';
 import 'dart:convert';
 

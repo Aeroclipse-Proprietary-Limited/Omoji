@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Omoji file: scripts/omoji_paste.py - build and maintenance automation
 import fcntl
 import os
 import struct

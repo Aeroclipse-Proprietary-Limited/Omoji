@@ -1,3 +1,4 @@
+// Omoji file: lib/ui/widgets/clipboard_chat_view.dart - Flutter user-interface implementation
 import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';

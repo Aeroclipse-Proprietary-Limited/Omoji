@@ -1,3 +1,4 @@
+<!-- Omoji file: Contributing.md - project documentation -->
 # Contributing to Omoji
 
 **Omoji** is open source and built by [Aeroclipse Proprietary Limited](https://aeroclipse-bw.web.app).

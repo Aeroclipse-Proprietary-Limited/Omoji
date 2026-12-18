@@ -1,3 +1,4 @@
+// Omoji file: lib/services/stopwatch_service.dart - application service implementation
 // lib/services/stopwatch_service.dart
 
 import 'dart:async';

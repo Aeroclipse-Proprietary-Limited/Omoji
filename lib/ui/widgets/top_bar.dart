@@ -1,3 +1,4 @@
+// Omoji file: lib/ui/widgets/top_bar.dart - Flutter user-interface implementation
 import 'dart:io';
 
 import 'package:flutter/material.dart';
